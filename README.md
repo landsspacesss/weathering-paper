@@ -1,20 +1,27 @@
 # weathering-paper
 
-weathering 生态引擎（Fabric）→ **Purpur 插件**移植。**植物扩散先行**（`applyVegetation` 系统）。
+weathering 生态引擎（Fabric `claude_code/weathering`）→ **Purpur 插件**移植。植物生态基本完整。
 
 ## 已移植（Purpur 26.2 实机验证）
 
-- **植物扩散 `PlantSpread`**（对应原版 `EcosystemEngine.applyVegetation`）：
-  - 类选择器（`flower`/`grass`/`fern`/`vine`/`cactus`）检测本区块+8邻区块地表已有的品种（种子传播）
-  - 本土植物过滤（`nativePlants`）+ 密度上限 + 荣枯替换（超上限 REPLACE 现有植物）
-  - `findGrowthSpot`（找 dirt/grass 支撑 + 空气/可替换/苔藓目标格）
-  - `snowinessScale`（区域性雪地压生长上限）、类别倍率加权选种
-- 按区块每 5s 处理一次（`world.getLoadedChunks()`），`transitionProgress` 存 chunk PDC
-- 纯逻辑（`PlantCategories`/`PlantLogic`）可 JUnit
+- **状态机**：`EcoCell`（chunk PDC）+ `TransitionEngine`（状态迁移，纯函数）+ 能量积累（阳光/湿度）+ 干旱压力 + 热度衰减 + 进度淡入
+- **完整群系映射**：95 群系（含 41 个 terralith）→ 原型（nativePlants/密度/scale）；花类用**原版方块类**判定（`instanceof FlowerBlock/TallFlowerBlock`，PlantNms）
+- **植物扩散** `PlantSpread`：类选择器检测本地品种（种子传播）、本土过滤、密度上限、荣枯替换、`findGrowthSpot`、`snowinessScale`
+- **荣枯腐化** `NaturalDecay`：过密凋零、优先腐化 alien（非本土）
+- **密闭空间（温室）** `EnclosedSpace`：洪泛密闭检测 + 光/湿度 → 图案匹配 → 种源扩散
+- **覆盖层** `CoverLayers`：苔藓/睡莲/藤蔓
+- **作物滋养** `CropNourishment`：开放农田按群系 crop 倍率，温室不受限制
+- **仙人掌生命周期** `CactusLifecycle`：荒漠/恶地严格控量 + 随机开花
 
-## 实机验证
+## 命令
 
-- 扩散逻辑找到草种源 → 在实心 dirt 平台上放草（`changes=2`/pass）→ 到密度上限停。全链路通。
+```
+/weathering rate [N]        # 全局速率 0-10，缩放生态速度
+/weathering status [x z]    # 区块状态：群系/state/进度/阳光/湿度/干旱
+/weathering reload          # 热重载 config.yml
+/weathering spread <x> <z>  # 调试：对指定区块跑一次扩散
+/weathering buildtest <x> <z> # 调试：建地皮+草种+扩散
+```
 
 ## 构建 / 部署（Windows，JDK26）
 
@@ -25,21 +32,15 @@ cd D:\weathering-paper
 ```
 共用 dev 服务器（game 25605 / RCON 25606 密码 `eco_test_2026`）。改代码→`buildAndDeploy`→重启。
 
-## 调试命令
-
-```
-/weathering spread <x> <z>      # (op) 直接对指定区块跑一次扩散，报告 changes/targets
-/weathering buildtest <x> <z>   # (op) 先加载区块并建实心 dirt 平台+草种，再跑扩散（测试用）
-```
-
 ## 移植要点 / 坑
 
-- **`getHighestBlockYAt` 返回实体方块高度（不含植物层）**——原版扫描是从 `top+1` 开始（地表带上方的植物层），移植时三处表面扫描（detectLocalFlora/countFlora/findExistingFlora）都要从 `top+1` 起，否则漏掉植物（实机踩过：`rawTargets=[]`）
-- **RCON setblock/fill 在未加载区块上会失败**（"That position is not loaded"）——测试要先用命令加载区块（`/weathering buildtest` 里 `getChunkAt` 加载）
-- 26.2 无 `org.bukkit.block.data.type.DoublePlant`（被移除）——双格植物直接对上下两格 `setType`
-- 26.2 无 `Biome.SNOWY_CHERRY_GROVE`/`DEEP_FROZEN_OCEAN`；雪地用 Biome 枚举集合判
-- 声音用 `Registry.SOUNDS.get(NamespacedKey.minecraft(id))`（minecraft 注册表 id）
+- **改 `src/main/resources/config.yml` 不会自动同步**：`saveDefaultConfig` 只在文件不存在时写入。要重建 jar + 删服务器 config + 重启，或手动改 + `/weathering reload`
+- **`getHighestBlockYAt` 不含植物层**：表面扫描从 `top+1` 起（否则漏植物）
+- **26.2 移除 `DoublePlant`/`Vine`/`Replaceable` block data**：双格植物用 `Bisected` 接口设 BOTTOM/TOP；藤蔓简化贴墙
+- **花类判定用原版类**（`instanceof FlowerBlock`，PlantNms 反射注册表 + 兜底）
+- **TPS**：每 10s 一轮 + 每轮 1/3 区块轮转 + 小洪泛半径（5）——避免每 5s 全区块洪泛拖低 TPS
+- **RCON setblock/fill 在未加载区块上失败**：测试先 `buildtest`（getChunkAt 加载）
 
 ## 未移植
 
-覆盖层（苔藓/藤蔓）、作物滋养、自然腐化、仙人掌生命周期、密闭空间、可达性、群系分类（`EcoBiomes`）、动物交互/遗传。config 目前是单一原型（grass+flower），多群系配置未做。
+动物层（grazing/pollination 调密度——低优先）；温度/具体气候采样（湿度简化 0.4）。
