@@ -24,7 +24,9 @@ public final class CactusLifecycle {
 		int excess = removalsOverCap(count, maxPerChunk);
 		if (excess > 0) {
 			changes += removeExcess(world, chunk, excess, rng, maxBlocks);
-		} else if (shouldGrow(count, maxPerChunk) && growthChance > 0 && rng.nextDouble() < growthChance) {
+		} else if (shouldGrow(count, maxPerChunk) && growthChance > 0
+				&& PlantSpread.hasLocalMaterial(world, chunk, Material.CACTUS)
+				&& rng.nextDouble() < growthChance) {
 			changes += growOne(world, chunk, rng, maxBlocks);
 		}
 		if (flowerChance > 0 && rng.nextDouble() < flowerChance

@@ -100,8 +100,9 @@ public final class PlantSpread {
 			if (isSelector(id)) {
 				continue;
 			}
+			// 具体 ID 也须附近区块已有种源才扩散（不凭空长）
 			Material m = Material.matchMaterial(id);
-			if (m != null && m != Material.AIR) {
+			if (m != null && m != Material.AIR && hasLocalMaterial(world, chunk, m)) {
 				result.add(m);
 			}
 		}
@@ -110,6 +111,29 @@ public final class PlantSpread {
 
 	private static boolean isSelector(String s) {
 		return "flower".equals(s) || "grass".equals(s) || "fern".equals(s) || "vine".equals(s) || "cactus".equals(s);
+	}
+
+	/** 检测本区块 + 8 邻区块地表带是否有指定方块（种源扩散依据，全扩散共用）。 */
+	static boolean hasLocalMaterial(World world, Chunk chunk, Material mat) {
+		for (int dx = -1; dx <= 1; dx++) {
+			for (int dz = -1; dz <= 1; dz++) {
+				if (!world.isChunkLoaded(chunk.getX() + dx, chunk.getZ() + dz)) {
+					continue;
+				}
+				Chunk n = world.getChunkAt(chunk.getX() + dx, chunk.getZ() + dz);
+				for (int x = 0; x < 16; x++) {
+					for (int z = 0; z < 16; z++) {
+						int top = world.getHighestBlockYAt(n.getX() * 16 + x, n.getZ() * 16 + z);
+						for (int y = top + 1; y >= top - 5 && y >= world.getMinHeight(); y--) {
+							if (world.getBlockAt(n.getX() * 16 + x, y, n.getZ() * 16 + z).getType() == mat) {
+								return true;
+							}
+						}
+					}
+				}
+			}
+		}
+		return false;
 	}
 
 	/** 检测本区块 + 8 邻区块地表已有的对应品种集合。 */

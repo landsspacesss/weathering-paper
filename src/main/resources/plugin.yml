@@ -1,9 +1,9 @@
 name: WeatheringPaper
-version: 1.1.0
+version: 1.2.0
 main: dev.servercontent.weathering.WeatheringPlugin
 api-version: '26.2'
 authors: [servercontent]
-description: weathering 生态引擎移植（状态机/植物扩散/覆盖/作物/仙人掌/密闭/真实气候）
+description: weathering 生态引擎移植（状态机/植物扩散/覆盖/作物/仙人掌/密闭气候/种源制）
 commands:
   weathering:
     description: weathering 调试命令

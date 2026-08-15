@@ -36,8 +36,9 @@ public final class WeatheringPlugin extends JavaPlugin {
 	private double humidityBonus = 0.0;
 	private boolean growCaves = false; // 天然洞穴默认不生长地衣/蘑菇（暗湿图案）
 	private ClimateConfig climateConfig = ClimateConfig.DEFAULT;
+	private EnclosedClimateConfig enclClimate = EnclosedClimateConfig.DEFAULT;
 	private List<EnclosedLogic.PatternSpec> enclosedPatterns = new java.util.ArrayList<>();
-	private CoverLayers.CoverConfig coverConfig = new CoverLayers.CoverConfig(true, 0.5, 0.01, true, 0.4, true);
+	private CoverLayers.CoverConfig coverConfig = new CoverLayers.CoverConfig(true, 0.5, 0.01, true, 0.4, 3.0, true);
 	private boolean cropsEnabled = true;
 	private double cropMinNourish = 0.0;
 	private int cropMaxPerPass = 4;
@@ -120,12 +121,17 @@ public final class WeatheringPlugin extends JavaPlugin {
 		growCaves = getConfig().getBoolean("enclosedSpace.growCaves", false);
 		enclosedPatterns = readPatterns(getConfig().getConfigurationSection("enclosedSpace.patterns"));
 		climateConfig = readClimateConfig(getConfig().getConfigurationSection("climate"));
+		enclClimate = new EnclosedClimateConfig(
+			getConfig().getDouble("enclosedSpace.climate.coolingPerBlock", EnclosedClimateConfig.DEFAULT.coolingPerBlock()),
+			getConfig().getDouble("enclosedSpace.climate.depthWetPerBlock", EnclosedClimateConfig.DEFAULT.depthWetPerBlock()),
+			getConfig().getDouble("enclosedSpace.climate.evolutionRate", EnclosedClimateConfig.DEFAULT.evolutionRate()));
 		boolean mossOn = getConfig().getBoolean("coverLayers.moss.enabled", true);
 		boolean aquaOn = getConfig().getBoolean("coverLayers.aquatic.enabled", true);
 		boolean vineOn = getConfig().getBoolean("coverLayers.vine.enabled", true);
 		coverConfig = new CoverLayers.CoverConfig(
 			mossOn, getConfig().getDouble("coverLayers.moss.maxCoverage", 0.5), getConfig().getDouble("coverLayers.moss.decayRate", 0.01),
 			aquaOn, getConfig().getDouble("coverLayers.aquatic.maxCoverage", 0.4),
+			getConfig().getDouble("coverLayers.aquatic.minHumidityEnergy", 3.0),
 			vineOn);
 		cropsEnabled = getConfig().getBoolean("crops.enabled", true);
 		cropMinNourish = getConfig().getDouble("crops.minNourish", 0.0);
@@ -285,6 +291,7 @@ public final class WeatheringPlugin extends JavaPlugin {
 		scale.put("moss", s.getDouble("scale.moss", fallback.scale().getOrDefault("moss", 1.0)));
 		scale.put("vine", s.getDouble("scale.vine", fallback.scale().getOrDefault("vine", 0.0)));
 		scale.put("crop", s.getDouble("scale.crop", fallback.scale().getOrDefault("crop", 1.0)));
+		scale.put("aquatic", s.getDouble("scale.aquatic", fallback.scale().getOrDefault("aquatic", 0.0)));
 		Archetype.ClimateFallback fb = null;
 		if (s.contains("climateFallback")) {
 			fb = new Archetype.ClimateFallback(
@@ -431,13 +438,13 @@ public final class WeatheringPlugin extends JavaPlugin {
 				? enclosedPatterns
 				: enclosedPatterns.stream().filter(p -> !EnclosedLogic.isCavePattern(p)).toList();
 			if (!patterns.isEmpty()) {
-				EnclosedSpace.apply(world, chunk, patterns, humidityBonus, enclosedMaxPerChunk, floodRadius, cell.protectionHeat, rng, MAX_BLOCKS, climateConfig);
+				EnclosedSpace.apply(world, chunk, cell, patterns, humidityBonus, enclosedMaxPerChunk, floodRadius, cell.protectionHeat, dt, rng, MAX_BLOCKS, climateConfig, enclClimate);
 			}
 		}
 		double mossCover = chunk.getPersistentDataContainer().getOrDefault(MOSS_COVER, PersistentDataType.DOUBLE, 0.0);
 		double aquaCover = chunk.getPersistentDataContainer().getOrDefault(AQUATIC_COVER, PersistentDataType.DOUBLE, 0.0);
 		double[] coverage = {mossCover, aquaCover};
-		CoverLayers.apply(world, chunk, coverConfig, arch, cell.protectionHeat, coverage, rng, MAX_BLOCKS);
+		CoverLayers.apply(world, chunk, coverConfig, arch, cell.protectionHeat, cell.humidityEnergy, coverage, rng, MAX_BLOCKS);
 		chunk.getPersistentDataContainer().set(MOSS_COVER, PersistentDataType.DOUBLE, coverage[0]);
 		chunk.getPersistentDataContainer().set(AQUATIC_COVER, PersistentDataType.DOUBLE, coverage[1]);
 		if (cropsEnabled) {
@@ -559,6 +566,8 @@ public final class WeatheringPlugin extends JavaPlugin {
 					+ " stress=" + String.format("%.2f", cell.moistureStress)
 					+ " temp=" + String.format("%.2f", clim.temperature())
 					+ " climHum=" + String.format("%.2f", clim.biomeHumidity())
+					+ " enclTemp=" + String.format("%.2f", cell.enclosedTemp)
+					+ " enclHum=" + String.format("%.2f", cell.enclosedHumidity)
 					+ " rate=" + globalRate);
 				return true;
 			}

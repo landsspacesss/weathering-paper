@@ -16,7 +16,7 @@ public final class CoverLayers {
 
 	/** 覆盖层配置。 */
 	public record CoverConfig(boolean mossEnabled, double mossMaxCoverage, double mossDecayRate,
-	                          boolean aquaticEnabled, double aquaticMaxCoverage,
+	                          boolean aquaticEnabled, double aquaticMaxCoverage, double aquaticMinHumidityEnergy,
 	                          boolean vineEnabled) {
 	}
 
@@ -43,18 +43,24 @@ public final class CoverLayers {
 
 	/** 一次覆盖层 pass。coverage = [mossCoverage, aquaticCoverage]（读写，供持久化）。 */
 	public static int apply(World world, Chunk chunk, CoverConfig cfg, Archetype archetype,
-	                        double protectionHeat, double[] coverage, Random rng, int maxBlocks) {
+	                        double protectionHeat, double humidityEnergy, double[] coverage, Random rng, int maxBlocks) {
 		int changes = 0;
 		int[] budget = {0, maxBlocks};
 		double mossScale = archetype.scale().getOrDefault("moss", 1.0);
 		double vineScale = archetype.scale().getOrDefault("vine", 0.0);
-		if (cfg.mossEnabled() && mossScale > 0) {
+		double aquaticScale = archetype.scale().getOrDefault("aquatic", 0.0);
+		// 所有覆盖层扩散都基于附近区块已有种源（种源扩散，不凭空长）
+		if (cfg.mossEnabled() && mossScale > 0
+				&& (PlantSpread.hasLocalMaterial(world, chunk, Material.MOSS_CARPET)
+					|| PlantSpread.hasLocalMaterial(world, chunk, Material.MOSS_BLOCK))) {
 			changes += applyMoss(world, chunk, cfg, mossScale, protectionHeat, coverage, budget, rng);
 		}
-		if (cfg.aquaticEnabled()) {
-			changes += applyAquatic(world, chunk, cfg, coverage, budget, rng);
+		if (cfg.aquaticEnabled() && aquaticScale > 0
+				&& PlantSpread.hasLocalMaterial(world, chunk, Material.LILY_PAD)) {
+			changes += applyAquatic(world, chunk, cfg, humidityEnergy, coverage, budget, rng);
 		}
-		if (cfg.vineEnabled() && vineScale > 0) {
+		if (cfg.vineEnabled() && vineScale > 0
+				&& PlantSpread.hasLocalMaterial(world, chunk, Material.VINE)) {
 			changes += applyVines(world, chunk, vineScale, protectionHeat, budget, rng);
 		}
 		return changes;
@@ -121,10 +127,11 @@ public final class CoverLayers {
 		return null;
 	}
 
-	/** 睡莲：水深≥2 的水面（水 + 上方空气 + 下方水）。 */
-	private static int applyAquatic(World world, Chunk chunk, CoverConfig cfg, double[] coverage,
-	                                int[] budget, Random rng) {
-		if (coverage[1] >= cfg.aquaticMaxCoverage() || budget[0] >= budget[1]) {
+	/** 睡莲：水深≥2 的水面（水 + 上方空气 + 下方水）。需区块湿度能量达标（原版 minHumidityEnergy），否则海洋/干水不长。 */
+	private static int applyAquatic(World world, Chunk chunk, CoverConfig cfg, double humidityEnergy,
+	                                double[] coverage, int[] budget, Random rng) {
+		if (humidityEnergy < cfg.aquaticMinHumidityEnergy()
+			|| coverage[1] >= cfg.aquaticMaxCoverage() || budget[0] >= budget[1]) {
 			return 0;
 		}
 		int changes = 0;

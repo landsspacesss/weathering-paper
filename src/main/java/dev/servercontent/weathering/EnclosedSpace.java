@@ -26,10 +26,11 @@ public final class EnclosedSpace {
 	private EnclosedSpace() {
 	}
 
-	/** 一个区块的一次密闭空间 pass。返回放置数。 */
-	public static int apply(World world, Chunk chunk, List<EnclosedLogic.PatternSpec> patterns,
-	                        double humidityBonus, int maxPerChunk, int floodRadius, double protectionHeat, Random rng, int maxBlocks,
-	                        ClimateConfig climateConfig) {
+	/** 一个区块的一次密闭空间 pass。返回放置数。cell 的密闭气候（温度/湿度）随时间演化，驱动图案。 */
+	public static int apply(World world, Chunk chunk, EcoCell cell, List<EnclosedLogic.PatternSpec> patterns,
+	                        double humidityBonus, int maxPerChunk, int floodRadius, double protectionHeat,
+	                        long dtTicks, Random rng, int maxBlocks,
+	                        ClimateConfig climateConfig, EnclosedClimateConfig enclClimate) {
 		if (patterns == null || patterns.isEmpty() || maxBlocks <= 0) {
 			return 0;
 		}
@@ -47,9 +48,9 @@ public final class EnclosedSpace {
 				continue;
 			}
 			int light = Math.max(floor.getBlock().getLightFromSky(), floor.getBlock().getLightFromBlocks());
-			double humidity = EnclosedLogic.enclosedHumidity(
-				MicroClimate.sample(world, floor.getBlockX(), floor.getBlockY(), floor.getBlockZ(), climateConfig).biomeHumidity(),
-				humidityBonus);
+			// 深度梯度 + 时间演化：cell 气候向该处深度/群系/水源决定的平衡值演化
+			evolveClimate(world, floor, cell, dtTicks, climateConfig, enclClimate);
+			double humidity = EnclosedLogic.enclosedHumidity(cell.enclosedHumidity, humidityBonus);
 			EnclosedLogic.PatternSpec pattern = EnclosedLogic.matchPattern(patterns, light, humidity);
 			if (pattern == null) {
 				continue; // 暗干：不长
@@ -66,6 +67,23 @@ public final class EnclosedSpace {
 			changes += growWall(world, floor, wallSeeds, budget, rng);
 		}
 		return changes;
+	}
+
+	/** 演化 cell 的密闭气候：按该处深度/群系/水源算平衡值，再随时间指数逼近（深度梯度 + 时间演化）。 */
+	private static void evolveClimate(World world, Location floor, EcoCell cell, long dtTicks,
+	                                  ClimateConfig climateConfig, EnclosedClimateConfig enclClimate) {
+		int surfaceY = world.getHighestBlockYAt(floor.getBlockX(), floor.getBlockZ());
+		int depth = Math.max(0, surfaceY - floor.getBlockY());
+		ClimateNms.BiomeClimate bc = ClimateNms.climate(world, floor.getBlockX(), floor.getBlockY(), floor.getBlockZ());
+		double baseHum = bc.hasPrecipitation() ? 0.58 : 0.14;
+		double waterBonus = ClimateSampler.waterHumidity(
+			MicroClimate.waterSurfaceArea(world, floor.getBlockX(), floor.getBlockY(), floor.getBlockZ(),
+				climateConfig.waterRadius()),
+			climateConfig.waterPerBlockHumidity(), climateConfig.waterHumidityMax());
+		double tempEq = EnclosedClimate.eqTemperature(bc.baseTemperature(), depth, 0.0, enclClimate.coolingPerBlock());
+		double humEq = EnclosedClimate.eqHumidity(baseHum, depth, enclClimate.depthWetPerBlock(), waterBonus, tempEq);
+		cell.enclosedTemp = EnclosedClimate.evolve(cell.enclosedTemp, tempEq, enclClimate.evolutionRate(), dtTicks);
+		cell.enclosedHumidity = EnclosedClimate.evolve(cell.enclosedHumidity, humEq, enclClimate.evolutionRate(), dtTicks);
 	}
 
 	/** 从顶部向下找第一个「空气/可替换 + 下方实心 + 密闭（洪泛困住）」的 spot。 */

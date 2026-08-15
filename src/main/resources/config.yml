@@ -350,6 +350,7 @@ biomes:
       grass: 1.0
       fern: 1.2
       vine: 1.0
+      aquatic: 1.0
       moss: 1.0
 
   mangrove_swamp:
@@ -361,6 +362,7 @@ biomes:
       fern: 1.2
       vine: 1.0
       moss: 1.0
+      aquatic: 1.0
 
   orchid_swamp:
     targetPattern: [ "grass", "fern", "vine" ]
@@ -371,6 +373,7 @@ biomes:
       fern: 1.2
       vine: 1.0
       moss: 1.0
+      aquatic: 1.0
 
   ice_marsh:
     targetPattern: [ "grass", "fern", "vine" ]
@@ -381,6 +384,7 @@ biomes:
       fern: 1.2
       vine: 1.0
       moss: 1.0
+      aquatic: 1.0
 
   basalt_cliffs:
     targetPattern: [ "grass", "flower" ]
@@ -462,6 +466,7 @@ biomes:
       grass: 1.0
       vine: 1.0
       moss: 1.0
+      aquatic: 1.0
       flower: 0.5
 
   bamboo_jungle:
@@ -472,6 +477,7 @@ biomes:
       grass: 1.0
       vine: 1.0
       moss: 1.0
+      aquatic: 1.0
       flower: 0.5
 
   sparse_jungle:
@@ -482,6 +488,7 @@ biomes:
       grass: 1.0
       vine: 1.0
       moss: 1.0
+      aquatic: 1.0
       flower: 0.5
 
   jungle_mountains:
@@ -492,6 +499,7 @@ biomes:
       grass: 1.0
       vine: 1.0
       moss: 1.0
+      aquatic: 1.0
       flower: 0.5
 
   snowy_plains:
@@ -857,6 +865,11 @@ enclosedSpace:
   humidityBonus: 0.0
   # 天然洞穴默认不生长地衣/蘑菇（跳过暗湿图案）；true 才在暗密闭空间长 cave_vines/glow_lichen/mushroom
   growCaves: false
+  # 密闭空间气候（深度梯度 + 时间演化）：每区块持久追踪温度/湿度，随时间向平衡值演化
+  climate:
+    coolingPerBlock: 0.004    # 每格深度温度下降（更深更冷）
+    depthWetPerBlock: 0.002   # 每格深度湿度上升（更深更湿）
+    evolutionRate: 1.0        # 每游戏天演化速率（1.0 ≈ 一天内基本到位）
   patterns:
     brightDry:
       minLight: 7
@@ -892,6 +905,7 @@ coverLayers:
   aquatic:
     enabled: true
     maxCoverage: 0.4
+    minHumidityEnergy: 3.0   # 湿度能量不足的水域（如海洋/干水）不长睡莲
   vine:
     enabled: true
 
