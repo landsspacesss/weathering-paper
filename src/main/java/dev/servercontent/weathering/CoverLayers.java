@@ -7,7 +7,9 @@ import org.bukkit.World;
 import org.bukkit.block.Block;
 import org.bukkit.block.BlockFace;
 
+import java.util.EnumSet;
 import java.util.Random;
+import java.util.Set;
 
 /** 覆盖层：苔藓地毯（湿润地表）+ 睡莲（水深≥2水面）+ 藤蔓（湿润原型荫蔽墙壁）。 */
 public final class CoverLayers {
@@ -19,6 +21,24 @@ public final class CoverLayers {
 	}
 
 	private CoverLayers() {
+	}
+
+	/** 苔藓可生长的自然表面白名单（镜像 vanilla #minecraft:moss_replaceable + 原木）。
+	 * 只用 isSolid() 会让苔藓长到树叶（树冠）和木板（屋顶）上，必须限定自然表面。 */
+	static final Set<Material> MOSS_SURFACES = EnumSet.of(
+			// 泥土系（moss_replaceable）
+			Material.GRASS_BLOCK, Material.DIRT, Material.COARSE_DIRT, Material.PODZOL,
+			Material.ROOTED_DIRT, Material.MYCELIUM, Material.MUD, Material.MOSS_BLOCK,
+			// 石头系（moss_replaceable）
+			Material.STONE, Material.GRANITE, Material.ANDESITE, Material.DIORITE,
+			Material.DEEPSLATE, Material.TUFF, Material.CALCITE, Material.DRIPSTONE_BLOCK,
+			// 原木（丛林树干苔藓自然）
+			Material.OAK_LOG, Material.SPRUCE_LOG, Material.BIRCH_LOG, Material.JUNGLE_LOG,
+			Material.ACACIA_LOG, Material.DARK_OAK_LOG, Material.MANGROVE_LOG, Material.CHERRY_LOG);
+
+	/** 判定某个方块是否为苔藓可生长的自然表面（树叶/木板等人工方块排除）。 */
+	static boolean isMossSurface(Material m) {
+		return m != null && MOSS_SURFACES.contains(m);
 	}
 
 	/** 一次覆盖层 pass。coverage = [mossCoverage, aquaticCoverage]（读写，供持久化）。 */
@@ -75,7 +95,7 @@ public final class CoverLayers {
 		int top = world.getHighestBlockYAt(x, z);
 		for (int y = top; y > top - 8 && y >= world.getMinHeight(); y--) {
 			Block below = world.getBlockAt(x, y, z);
-			if (!below.getType().isSolid()) {
+			if (!isMossSurface(below.getType())) {
 				continue;
 			}
 			Block target = world.getBlockAt(x, y + 1, z);
