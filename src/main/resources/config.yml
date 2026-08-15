@@ -1,0 +1,880 @@
+# weathering 植物扩散配置
+# transitionProgress 从 0.2 开始，每轮(5s) +0.02 逐步长满，形成"定居"过程
+
+defaultArchetype:
+  targetPattern:
+    - "grass"
+    - "flower"
+  targetDensity: 0.5
+  nativePlants:
+    - "grass"
+    - "flower"
+  scale:
+    grass: 1.0
+    flower: 0.5
+    fern: 1.0
+    growth: 1.0
+    flora: 1.0
+    moss: 1.0
+    vine: 0.0
+    crop: 1.0
+
+biomes:
+  plains:
+    targetPattern: [ "grass", "flower" ]
+    targetDensity: 0.5
+    nativePlants: [ "flower", "grass" ]
+    scale:
+      grass: 1.0
+      flower: 0.5
+
+  sunflower_plains:
+    targetPattern: [ "grass", "flower" ]
+    targetDensity: 0.5
+    nativePlants: [ "flower", "grass" ]
+    scale:
+      grass: 1.0
+      flower: 0.5
+
+  meadow:
+    targetPattern: [ "grass", "flower" ]
+    targetDensity: 0.5
+    nativePlants: [ "flower", "grass" ]
+    scale:
+      grass: 1.0
+      flower: 0.5
+
+  alpha_islands:
+    targetPattern: [ "grass", "flower" ]
+    targetDensity: 0.5
+    nativePlants: [ "flower", "grass" ]
+    scale:
+      grass: 1.0
+      flower: 0.5
+
+  blooming_plateau:
+    targetPattern: [ "grass", "flower" ]
+    targetDensity: 0.5
+    nativePlants: [ "flower", "grass" ]
+    scale:
+      grass: 1.0
+      flower: 0.5
+
+  shield_clearing:
+    targetPattern: [ "grass", "flower" ]
+    targetDensity: 0.5
+    nativePlants: [ "flower", "grass" ]
+    scale:
+      grass: 1.0
+      flower: 0.5
+
+  valley_clearing:
+    targetPattern: [ "grass", "flower" ]
+    targetDensity: 0.5
+    nativePlants: [ "flower", "grass" ]
+    scale:
+      grass: 1.0
+      flower: 0.5
+
+  mirage_isles:
+    targetPattern: [ "grass", "flower" ]
+    targetDensity: 0.5
+    nativePlants: [ "flower", "grass" ]
+    scale:
+      grass: 1.0
+      flower: 0.5
+
+  lush_valley:
+    targetPattern: [ "grass", "flower" ]
+    targetDensity: 0.5
+    nativePlants: [ "flower", "grass" ]
+    scale:
+      grass: 1.0
+      flower: 0.5
+
+  skylands_spring:
+    targetPattern: [ "grass", "flower" ]
+    targetDensity: 0.5
+    nativePlants: [ "flower", "grass" ]
+    scale:
+      grass: 1.0
+      flower: 0.5
+
+  skylands_summer:
+    targetPattern: [ "grass", "flower" ]
+    targetDensity: 0.5
+    nativePlants: [ "flower", "grass" ]
+    scale:
+      grass: 1.0
+      flower: 0.5
+
+  skylands_autumn:
+    targetPattern: [ "grass", "flower" ]
+    targetDensity: 0.5
+    nativePlants: [ "flower", "grass" ]
+    scale:
+      grass: 1.0
+      flower: 0.5
+
+  forest:
+    targetPattern: [ "grass", "fern", "flower" ]
+    targetDensity: 0.6
+    nativePlants: [ "flower", "grass", "fern" ]
+    scale:
+      grass: 1.0
+      fern: 1.0
+      flower: 0.8
+
+  birch_forest:
+    targetPattern: [ "grass", "fern", "flower" ]
+    targetDensity: 0.6
+    nativePlants: [ "flower", "grass", "fern" ]
+    scale:
+      grass: 1.0
+      fern: 1.0
+      flower: 0.8
+
+  dark_forest:
+    targetPattern: [ "grass", "fern", "flower" ]
+    targetDensity: 0.6
+    nativePlants: [ "flower", "grass", "fern" ]
+    scale:
+      grass: 1.0
+      fern: 1.0
+      flower: 0.8
+
+  flower_forest:
+    targetPattern: [ "grass", "fern", "flower" ]
+    targetDensity: 0.6
+    nativePlants: [ "flower", "grass", "fern" ]
+    scale:
+      grass: 1.0
+      fern: 1.0
+      flower: 0.8
+
+  old_growth_birch_forest:
+    targetPattern: [ "grass", "fern", "flower" ]
+    targetDensity: 0.6
+    nativePlants: [ "flower", "grass", "fern" ]
+    scale:
+      grass: 1.0
+      fern: 1.0
+      flower: 0.8
+
+  old_growth_pine_taiga:
+    targetPattern: [ "grass", "fern", "flower" ]
+    targetDensity: 0.6
+    nativePlants: [ "flower", "grass", "fern" ]
+    scale:
+      grass: 1.0
+      fern: 1.0
+      flower: 0.8
+
+  old_growth_spruce_taiga:
+    targetPattern: [ "grass", "fern", "flower" ]
+    targetDensity: 0.6
+    nativePlants: [ "flower", "grass", "fern" ]
+    scale:
+      grass: 1.0
+      fern: 1.0
+      flower: 0.8
+
+  forested_highlands:
+    targetPattern: [ "grass", "fern", "flower" ]
+    targetDensity: 0.6
+    nativePlants: [ "flower", "grass", "fern" ]
+    scale:
+      grass: 1.0
+      fern: 1.0
+      flower: 0.8
+
+  lush_steppe:
+    targetPattern: [ "grass", "fern", "flower" ]
+    targetDensity: 0.6
+    nativePlants: [ "flower", "grass", "fern" ]
+    scale:
+      grass: 1.0
+      fern: 1.0
+      flower: 0.8
+
+  birch_taiga:
+    targetPattern: [ "grass", "fern", "flower" ]
+    targetDensity: 0.6
+    nativePlants: [ "flower", "grass", "fern" ]
+    scale:
+      grass: 1.0
+      fern: 1.0
+      flower: 0.8
+
+  taiga_canyon:
+    targetPattern: [ "grass", "fern", "flower" ]
+    targetDensity: 0.6
+    nativePlants: [ "flower", "grass", "fern" ]
+    scale:
+      grass: 1.0
+      fern: 1.0
+      flower: 0.8
+
+  temperate_highlands:
+    targetPattern: [ "grass", "fern", "flower" ]
+    targetDensity: 0.6
+    nativePlants: [ "flower", "grass", "fern" ]
+    scale:
+      grass: 1.0
+      fern: 1.0
+      flower: 0.8
+
+  shrubland_taiga:
+    targetPattern: [ "grass", "fern", "flower" ]
+    targetDensity: 0.6
+    nativePlants: [ "flower", "grass", "fern" ]
+    scale:
+      grass: 1.0
+      fern: 1.0
+      flower: 0.8
+
+  alpine_grove:
+    targetPattern: [ "grass", "fern", "flower" ]
+    targetDensity: 0.6
+    nativePlants: [ "flower", "grass", "fern" ]
+    scale:
+      grass: 1.0
+      fern: 1.0
+      flower: 0.8
+
+  taiga:
+    targetPattern: [ "grass", "fern" ]
+    targetDensity: 0.5
+    nativePlants: [ "fern", "grass", "flower" ]
+    scale:
+      grass: 1.0
+      fern: 1.0
+
+  spruce_highlands:
+    targetPattern: [ "grass", "fern" ]
+    targetDensity: 0.5
+    nativePlants: [ "fern", "grass", "flower" ]
+    scale:
+      grass: 1.0
+      fern: 1.0
+
+  desert:
+    targetPattern: [ "cactus" ]
+    targetDensity: 0.05
+    nativePlants: [ "cactus", "grass" ]
+    scale:
+      cactus: 1.0
+
+  badlands:
+    targetPattern: [ "cactus" ]
+    targetDensity: 0.05
+    nativePlants: [ "cactus", "grass" ]
+    scale:
+      cactus: 1.0
+
+  eroded_badlands:
+    targetPattern: [ "cactus" ]
+    targetDensity: 0.05
+    nativePlants: [ "cactus", "grass" ]
+    scale:
+      cactus: 1.0
+
+  wooded_badlands:
+    targetPattern: [ "cactus" ]
+    targetDensity: 0.05
+    nativePlants: [ "cactus", "grass" ]
+    scale:
+      cactus: 1.0
+
+  ancient_sands:
+    targetPattern: [ "cactus" ]
+    targetDensity: 0.05
+    nativePlants: [ "cactus", "grass" ]
+    scale:
+      cactus: 1.0
+
+  desert_canyon:
+    targetPattern: [ "cactus" ]
+    targetDensity: 0.05
+    nativePlants: [ "cactus", "grass" ]
+    scale:
+      cactus: 1.0
+
+  desert_oasis:
+    targetPattern: [ "cactus" ]
+    targetDensity: 0.05
+    nativePlants: [ "cactus", "grass" ]
+    scale:
+      cactus: 1.0
+
+  desert_spires:
+    targetPattern: [ "cactus" ]
+    targetDensity: 0.05
+    nativePlants: [ "cactus", "grass" ]
+    scale:
+      cactus: 1.0
+
+  sandstone_valley:
+    targetPattern: [ "cactus" ]
+    targetDensity: 0.05
+    nativePlants: [ "cactus", "grass" ]
+    scale:
+      cactus: 1.0
+
+  lush_desert:
+    targetPattern: [ "cactus" ]
+    targetDensity: 0.05
+    nativePlants: [ "cactus", "grass" ]
+    scale:
+      cactus: 1.0
+
+  warped_mesa:
+    targetPattern: [ "cactus" ]
+    targetDensity: 0.05
+    nativePlants: [ "cactus", "grass" ]
+    scale:
+      cactus: 1.0
+
+  white_mesa:
+    targetPattern: [ "cactus" ]
+    targetDensity: 0.05
+    nativePlants: [ "cactus", "grass" ]
+    scale:
+      cactus: 1.0
+
+  swamp:
+    targetPattern: [ "grass", "fern", "vine" ]
+    targetDensity: 0.7
+    nativePlants: [ "flower", "grass", "fern", "moss", "vine" ]
+    scale:
+      grass: 1.0
+      fern: 1.2
+      vine: 1.0
+      moss: 1.0
+
+  mangrove_swamp:
+    targetPattern: [ "grass", "fern", "vine" ]
+    targetDensity: 0.7
+    nativePlants: [ "flower", "grass", "fern", "moss", "vine" ]
+    scale:
+      grass: 1.0
+      fern: 1.2
+      vine: 1.0
+      moss: 1.0
+
+  orchid_swamp:
+    targetPattern: [ "grass", "fern", "vine" ]
+    targetDensity: 0.7
+    nativePlants: [ "flower", "grass", "fern", "moss", "vine" ]
+    scale:
+      grass: 1.0
+      fern: 1.2
+      vine: 1.0
+      moss: 1.0
+
+  ice_marsh:
+    targetPattern: [ "grass", "fern", "vine" ]
+    targetDensity: 0.7
+    nativePlants: [ "flower", "grass", "fern", "moss", "vine" ]
+    scale:
+      grass: 1.0
+      fern: 1.2
+      vine: 1.0
+      moss: 1.0
+
+  basalt_cliffs:
+    targetPattern: [ "grass", "flower" ]
+    targetDensity: 0.4
+    nativePlants: [ "grass", "fern", "flower" ]
+    scale:
+      grass: 1.0
+      flower: 0.7
+
+  granite_cliffs:
+    targetPattern: [ "grass", "flower" ]
+    targetDensity: 0.4
+    nativePlants: [ "grass", "fern", "flower" ]
+    scale:
+      grass: 1.0
+      flower: 0.7
+
+  white_cliffs:
+    targetPattern: [ "grass", "flower" ]
+    targetDensity: 0.4
+    nativePlants: [ "grass", "fern", "flower" ]
+    scale:
+      grass: 1.0
+      flower: 0.7
+
+  yosemite_cliffs:
+    targetPattern: [ "grass", "flower" ]
+    targetDensity: 0.4
+    nativePlants: [ "grass", "fern", "flower" ]
+    scale:
+      grass: 1.0
+      flower: 0.7
+
+  alpine_highlands:
+    targetPattern: [ "grass", "flower" ]
+    targetDensity: 0.4
+    nativePlants: [ "grass", "fern", "flower" ]
+    scale:
+      grass: 1.0
+      flower: 0.7
+
+  yellowstone:
+    targetPattern: [ "grass", "flower" ]
+    targetDensity: 0.4
+    nativePlants: [ "grass", "fern", "flower" ]
+    scale:
+      grass: 1.0
+      flower: 0.7
+
+  highlands:
+    targetPattern: [ "grass", "flower" ]
+    targetDensity: 0.4
+    nativePlants: [ "grass", "fern", "flower" ]
+    scale:
+      grass: 1.0
+      flower: 0.7
+
+  stony_peaks:
+    targetPattern: [ "grass", "flower" ]
+    targetDensity: 0.4
+    nativePlants: [ "grass", "fern", "flower" ]
+    scale:
+      grass: 1.0
+      flower: 0.7
+
+  jagged_peaks:
+    targetPattern: [ "grass", "flower" ]
+    targetDensity: 0.4
+    nativePlants: [ "grass", "fern", "flower" ]
+    scale:
+      grass: 1.0
+      flower: 0.7
+
+  jungle:
+    targetPattern: [ "grass", "flower" ]
+    targetDensity: 0.8
+    nativePlants: [ "vine", "moss", "flower", "grass" ]
+    scale:
+      grass: 1.0
+      vine: 1.0
+      moss: 1.0
+      flower: 0.5
+
+  bamboo_jungle:
+    targetPattern: [ "grass", "flower" ]
+    targetDensity: 0.8
+    nativePlants: [ "vine", "moss", "flower", "grass" ]
+    scale:
+      grass: 1.0
+      vine: 1.0
+      moss: 1.0
+      flower: 0.5
+
+  sparse_jungle:
+    targetPattern: [ "grass", "flower" ]
+    targetDensity: 0.8
+    nativePlants: [ "vine", "moss", "flower", "grass" ]
+    scale:
+      grass: 1.0
+      vine: 1.0
+      moss: 1.0
+      flower: 0.5
+
+  jungle_mountains:
+    targetPattern: [ "grass", "flower" ]
+    targetDensity: 0.8
+    nativePlants: [ "vine", "moss", "flower", "grass" ]
+    scale:
+      grass: 1.0
+      vine: 1.0
+      moss: 1.0
+      flower: 0.5
+
+  snowy_plains:
+    targetPattern: [ "grass" ]
+    targetDensity: 0.05
+    nativePlants: [ "fern", "grass" ]
+    scale:
+      grass: 1.0
+      fern: 0.5
+
+  snowy_taiga:
+    targetPattern: [ "grass" ]
+    targetDensity: 0.05
+    nativePlants: [ "fern", "grass" ]
+    scale:
+      grass: 1.0
+      fern: 0.5
+
+  ice_spikes:
+    targetPattern: [ "grass" ]
+    targetDensity: 0.05
+    nativePlants: [ "fern", "grass" ]
+    scale:
+      grass: 1.0
+      fern: 0.5
+
+  snowy_slopes:
+    targetPattern: [ "grass" ]
+    targetDensity: 0.05
+    nativePlants: [ "fern", "grass" ]
+    scale:
+      grass: 1.0
+      fern: 0.5
+
+  frozen_peaks:
+    targetPattern: [ "grass" ]
+    targetDensity: 0.05
+    nativePlants: [ "fern", "grass" ]
+    scale:
+      grass: 1.0
+      fern: 0.5
+
+  alpha_islands_winter:
+    targetPattern: [ "grass" ]
+    targetDensity: 0.05
+    nativePlants: [ "fern", "grass" ]
+    scale:
+      grass: 1.0
+      fern: 0.5
+
+  cold_shrubland:
+    targetPattern: [ "grass" ]
+    targetDensity: 0.05
+    nativePlants: [ "fern", "grass" ]
+    scale:
+      grass: 1.0
+      fern: 0.5
+
+  frozen_cliffs:
+    targetPattern: [ "grass" ]
+    targetDensity: 0.05
+    nativePlants: [ "fern", "grass" ]
+    scale:
+      grass: 1.0
+      fern: 0.5
+
+  glacial_chasm:
+    targetPattern: [ "grass" ]
+    targetDensity: 0.05
+    nativePlants: [ "fern", "grass" ]
+    scale:
+      grass: 1.0
+      fern: 0.5
+
+  gravel_desert:
+    targetPattern: [ "grass" ]
+    targetDensity: 0.05
+    nativePlants: [ "fern", "grass" ]
+    scale:
+      grass: 1.0
+      fern: 0.5
+
+  rocky_shrubland:
+    targetPattern: [ "grass" ]
+    targetDensity: 0.05
+    nativePlants: [ "fern", "grass" ]
+    scale:
+      grass: 1.0
+      fern: 0.5
+
+  skylands_winter:
+    targetPattern: [ "grass" ]
+    targetDensity: 0.05
+    nativePlants: [ "fern", "grass" ]
+    scale:
+      grass: 1.0
+      fern: 0.5
+
+  snowy_badlands:
+    targetPattern: [ "grass" ]
+    targetDensity: 0.05
+    nativePlants: [ "fern", "grass" ]
+    scale:
+      grass: 1.0
+      fern: 0.5
+
+  snowy_cherry_grove:
+    targetPattern: [ "grass" ]
+    targetDensity: 0.05
+    nativePlants: [ "fern", "grass" ]
+    scale:
+      grass: 1.0
+      fern: 0.5
+
+  snowy_maple_forest:
+    targetPattern: [ "grass" ]
+    targetDensity: 0.05
+    nativePlants: [ "fern", "grass" ]
+    scale:
+      grass: 1.0
+      fern: 0.5
+
+  snowy_shield:
+    targetPattern: [ "grass" ]
+    targetDensity: 0.05
+    nativePlants: [ "fern", "grass" ]
+    scale:
+      grass: 1.0
+      fern: 0.5
+
+  ocean:
+    targetPattern: [  ]
+    targetDensity: 0.0
+    nativePlants: [  ]
+    scale:
+
+  deep_ocean:
+    targetPattern: [  ]
+    targetDensity: 0.0
+    nativePlants: [  ]
+    scale:
+
+  warm_ocean:
+    targetPattern: [  ]
+    targetDensity: 0.0
+    nativePlants: [  ]
+    scale:
+
+  lukewarm_ocean:
+    targetPattern: [  ]
+    targetDensity: 0.0
+    nativePlants: [  ]
+    scale:
+
+  cold_ocean:
+    targetPattern: [  ]
+    targetDensity: 0.0
+    nativePlants: [  ]
+    scale:
+
+  frozen_ocean:
+    targetPattern: [  ]
+    targetDensity: 0.0
+    nativePlants: [  ]
+    scale:
+
+  deep_lukewarm_ocean:
+    targetPattern: [  ]
+    targetDensity: 0.0
+    nativePlants: [  ]
+    scale:
+
+  deep_cold_ocean:
+    targetPattern: [  ]
+    targetDensity: 0.0
+    nativePlants: [  ]
+    scale:
+
+  deep_frozen_ocean:
+    targetPattern: [  ]
+    targetDensity: 0.0
+    nativePlants: [  ]
+    scale:
+
+  river:
+    targetPattern: [  ]
+    targetDensity: 0.0
+    nativePlants: [  ]
+    scale:
+
+  frozen_river:
+    targetPattern: [  ]
+    targetDensity: 0.0
+    nativePlants: [  ]
+    scale:
+
+  beach:
+    targetPattern: [ "grass" ]
+    targetDensity: 0.2
+    nativePlants: [ "grass" ]
+    scale:
+      grass: 1.0
+
+  stony_shore:
+    targetPattern: [ "grass" ]
+    targetDensity: 0.2
+    nativePlants: [ "grass" ]
+    scale:
+      grass: 1.0
+
+  snowy_beach:
+    targetPattern: [ "grass" ]
+    targetDensity: 0.2
+    nativePlants: [ "grass" ]
+    scale:
+      grass: 1.0
+
+  savanna:
+    targetPattern: [ "grass" ]
+    targetDensity: 0.1
+    nativePlants: [ "grass", "flower" ]
+    scale:
+      grass: 1.0
+      flower: 0.3
+
+  savanna_plateau:
+    targetPattern: [ "grass" ]
+    targetDensity: 0.1
+    nativePlants: [ "grass", "flower" ]
+    scale:
+      grass: 1.0
+      flower: 0.3
+
+  windswept_savanna:
+    targetPattern: [ "grass" ]
+    targetDensity: 0.1
+    nativePlants: [ "grass", "flower" ]
+    scale:
+      grass: 1.0
+      flower: 0.3
+
+  brushland:
+    targetPattern: [ "grass" ]
+    targetDensity: 0.1
+    nativePlants: [ "grass", "flower" ]
+    scale:
+      grass: 1.0
+      flower: 0.3
+
+  shrubland:
+    targetPattern: [ "grass" ]
+    targetDensity: 0.1
+    nativePlants: [ "grass", "flower" ]
+    scale:
+      grass: 1.0
+      flower: 0.3
+
+  hot_shrubland:
+    targetPattern: [ "grass" ]
+    targetDensity: 0.1
+    nativePlants: [ "grass", "flower" ]
+    scale:
+      grass: 1.0
+      flower: 0.3
+
+  steppe:
+    targetPattern: [ "grass" ]
+    targetDensity: 0.1
+    nativePlants: [ "grass", "flower" ]
+    scale:
+      grass: 1.0
+      flower: 0.3
+
+  mushroom_fields:
+    targetPattern: [  ]
+    targetDensity: 0.3
+    nativePlants: [  ]
+    scale:
+
+
+# 生态状态：state -> targetPattern（驱动扩散的目标植物）
+defaultState: grassland
+states:
+  grassland:
+    targetPattern: [ "grass", "flower" ]
+  forest:
+    targetPattern: [ "grass", "fern", "flower" ]
+  desert:
+    targetPattern: [ "cactus" ]
+  swamp:
+    targetPattern: [ "grass", "fern", "vine" ]
+
+# 状态迁移：from -> to，满足 requires（负数=无限制）且 stayTicks>=minStayTicks 时按 priority/rate 迁移
+transitions:
+  dryout:       # 干旱 → 荒漠
+    from: grassland
+    to: desert
+    minStayTicks: 400
+    priority: 1
+    rate: 0.5
+    requires:
+      minMoistureStress: 0.8
+  rewet:        # 湿润 → 草原（草地重新湿润）
+    from: desert
+    to: grassland
+    minStayTicks: 400
+    priority: 1
+    rate: 0.3
+    requires:
+      minHumidityEnergy: 0.5
+  humidify:     # 高湿 → 沼泽
+    from: grassland
+    to: swamp
+    minStayTicks: 400
+    priority: 1
+    rate: 0.5
+    requires:
+      minHumidityEnergy: 1.0
+
+# 荣枯腐化：过密（existing ≥ 目标）时凋零，形成长满→腐化→再长
+decay:
+  rate: 0.05
+  maxRemovals: 8
+
+# 密闭空间（温室/洞穴/地下室）：密闭检测（洪泛）+ 光/湿度 → 图案 → 种源扩散
+enclosedSpace:
+  enabled: true
+  maxPerChunk: 4
+  floodRadius: 5
+  humidityBonus: 0.0
+  patterns:
+    brightDry:
+      minLight: 7
+      maxLight: -1
+      minHumidity: -1
+      maxHumidity: 0.5
+      floor: [ "grass", "flower" ]
+      ceiling: [ ]
+      wall: [ ]
+    brightWet:
+      minLight: 7
+      maxLight: -1
+      minHumidity: 0.5
+      maxHumidity: -1
+      floor: [ "flower", "grass" ]
+      ceiling: [ ]
+      wall: [ ]
+    darkWet:
+      minLight: -1
+      maxLight: 7
+      minHumidity: 0.5
+      maxHumidity: -1
+      floor: [ "moss" ]
+      ceiling: [ "cave_vines" ]
+      wall: [ "glow_lichen" ]
+
+# 覆盖层：苔藓（湿润地表）、睡莲（水深≥2水面）、藤蔓（湿润原型荫蔽墙壁）
+coverLayers:
+  moss:
+    enabled: true
+    maxCoverage: 0.5
+    decayRate: 0.01
+  aquatic:
+    enabled: true
+    maxCoverage: 0.4
+  vine:
+    enabled: true
+
+# 作物滋养：开放农田按群系 crop 倍率推进；温室（密闭）不受群系限制
+crops:
+  enabled: true
+  minNourish: 0.0
+  maxPerPass: 4
+  blocks:
+    - "minecraft:wheat"
+    - "minecraft:carrots"
+    - "minecraft:potatoes"
+    - "minecraft:beetroots"
+
+# 仙人掌生命周期：仅 cactus-native 原型（荒漠/恶地）生效；严格控量 + 随机开花
+cactus:
+  enabled: true
+  maxPerChunk: 8
+  growthChance: 0.05
+  flowerChance: 0.02
+  maxFlowersPerChunk: 4

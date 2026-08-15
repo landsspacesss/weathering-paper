@@ -1,0 +1,10 @@
+name: WeatheringPaper
+version: 0.1.0
+main: dev.servercontent.weathering.WeatheringPlugin
+api-version: '26.2'
+authors: [servercontent]
+description: weathering 生态引擎移植（植物扩散先行）
+commands:
+  weathering:
+    description: weathering 调试命令
+    usage: /weathering spread <x> <z>
