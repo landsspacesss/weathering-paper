@@ -43,31 +43,31 @@ public final class CoverLayers {
 
 	/** 一次覆盖层 pass。coverage = [mossCoverage, aquaticCoverage]（读写，供持久化）。 */
 	public static int apply(World world, Chunk chunk, CoverConfig cfg, Archetype archetype,
-	                        double[] coverage, Random rng, int maxBlocks) {
+	                        double protectionHeat, double[] coverage, Random rng, int maxBlocks) {
 		int changes = 0;
 		int[] budget = {0, maxBlocks};
 		double mossScale = archetype.scale().getOrDefault("moss", 1.0);
 		double vineScale = archetype.scale().getOrDefault("vine", 0.0);
 		if (cfg.mossEnabled() && mossScale > 0) {
-			changes += applyMoss(world, chunk, cfg, mossScale, coverage, budget, rng);
+			changes += applyMoss(world, chunk, cfg, mossScale, protectionHeat, coverage, budget, rng);
 		}
 		if (cfg.aquaticEnabled()) {
 			changes += applyAquatic(world, chunk, cfg, coverage, budget, rng);
 		}
 		if (cfg.vineEnabled() && vineScale > 0) {
-			changes += applyVines(world, chunk, vineScale, budget, rng);
+			changes += applyVines(world, chunk, vineScale, protectionHeat, budget, rng);
 		}
 		return changes;
 	}
 
 	/** 苔藓地毯：在实心可替换表面上放 MOSS_CARPET；未达覆盖上限。 */
-	private static int applyMoss(World world, Chunk chunk, CoverConfig cfg, double mossScale,
+	private static int applyMoss(World world, Chunk chunk, CoverConfig cfg, double mossScale, double protectionHeat,
 	                             double[] coverage, int[] budget, Random rng) {
 		if (coverage[0] >= cfg.mossMaxCoverage() || budget[0] >= budget[1]) {
 			return 0;
 		}
 		int changes = 0;
-		int attempts = Math.max(1, (int) (6 * mossScale));
+		int attempts = Math.max(1, (int) (6 * mossScale * (1.0 - Math.min(1.0, Math.max(0.0, protectionHeat)))));
 		int cx = chunk.getX() * 16;
 		int cz = chunk.getZ() * 16;
 		for (int attempt = 0; attempt < attempts && budget[0] < budget[1]; attempt++) {
@@ -148,12 +148,12 @@ public final class CoverLayers {
 	}
 
 	/** 藤蔓：空气格且水平邻面实心 → 放 VINE 朝向该邻面。 */
-	private static int applyVines(World world, Chunk chunk, double vineScale, int[] budget, Random rng) {
+	private static int applyVines(World world, Chunk chunk, double vineScale, double protectionHeat, int[] budget, Random rng) {
 		if (budget[0] >= budget[1]) {
 			return 0;
 		}
 		int changes = 0;
-		int attempts = Math.max(1, (int) (6 * vineScale));
+		int attempts = Math.max(1, (int) (6 * vineScale * (1.0 - Math.min(1.0, Math.max(0.0, protectionHeat)))));
 		int cx = chunk.getX() * 16;
 		int cz = chunk.getZ() * 16;
 		for (int attempt = 0; attempt < attempts && budget[0] < budget[1]; attempt++) {

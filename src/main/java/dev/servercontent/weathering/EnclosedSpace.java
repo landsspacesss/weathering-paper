@@ -28,7 +28,7 @@ public final class EnclosedSpace {
 
 	/** 一个区块的一次密闭空间 pass。返回放置数。 */
 	public static int apply(World world, Chunk chunk, List<EnclosedLogic.PatternSpec> patterns,
-	                        double humidityBonus, int maxPerChunk, int floodRadius, Random rng, int maxBlocks) {
+	                        double humidityBonus, int maxPerChunk, int floodRadius, double protectionHeat, Random rng, int maxBlocks) {
 		if (patterns == null || patterns.isEmpty() || maxBlocks <= 0) {
 			return 0;
 		}
@@ -36,7 +36,8 @@ public final class EnclosedSpace {
 		int[] budget = {0, maxBlocks};
 		int cx = chunk.getX() * 16;
 		int cz = chunk.getZ() * 16;
-		int attempts = Math.min(Math.max(maxPerChunk, 1), 16);
+		int attempts = Math.max(1, (int) Math.round(Math.min(Math.max(maxPerChunk, 1), 16)
+			* (1.0 - Math.min(1.0, Math.max(0.0, protectionHeat)))));
 		for (int i = 0; i < attempts && budget[0] < budget[1]; i++) {
 			int x = cx + rng.nextInt(16);
 			int z = cz + rng.nextInt(16);
@@ -81,7 +82,8 @@ public final class EnclosedSpace {
 			if (block.isLiquid()) {
 				continue;
 			}
-			if (!world.getBlockAt(x, y - 1, z).getType().isSolid()) {
+			// 地板须为自然表面（泥土/石头/原木），木地板/木板等人工方块不触发密闭生长
+			if (!CoverLayers.isMossSurface(world.getBlockAt(x, y - 1, z).getType())) {
 				continue;
 			}
 			Location spot = new Location(world, x, y, z);

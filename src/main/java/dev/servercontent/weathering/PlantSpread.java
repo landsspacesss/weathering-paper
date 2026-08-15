@@ -34,7 +34,7 @@ public final class PlantSpread {
 
 	/** 一个区块的一次植物扩散 pass。targetPattern 来自生态状态，archetype 供密度/本土/scale。 */
 	public static PlantResult spread(World world, Chunk chunk, double transitionProgress, List<String> targetPattern,
-	                                 Archetype archetype, Random rng, int maxBlocks) {
+	                                 Archetype archetype, double protectionHeat, Random rng, int maxBlocks) {
 		List<String> pattern = targetPattern;
 		if (pattern.isEmpty()) {
 			return new PlantResult(0, 0, 0);
@@ -58,7 +58,9 @@ public final class PlantSpread {
 		int cx = chunk.getX() * 16;
 		int cz = chunk.getZ() * 16;
 		boolean overBudget = existing >= densityTarget;
-		for (int attempt = 0; attempt < 8 && used < maxBlocks; attempt++) {
+		// 玩家活动值越高，植物扩散越少（活动区安全）
+		int attempts = Math.max(1, (int) Math.round(8 * (1.0 - Math.min(1.0, Math.max(0.0, protectionHeat)))));
+		for (int attempt = 0; attempt < attempts && used < maxBlocks; attempt++) {
 			int x = cx + rng.nextInt(16);
 			int z = cz + rng.nextInt(16);
 			Location spot = overBudget ? findExistingFlora(world, x, z, pattern) : findGrowthSpot(world, x, z);

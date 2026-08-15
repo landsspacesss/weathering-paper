@@ -262,15 +262,15 @@ public final class WeatheringPlugin extends JavaPlugin {
 		// 各 pass：用状态 targetPattern + 群系 archetype（密度/本土/scale）
 		Archetype arch = archetypeFor(world, chunk);
 		List<String> pattern = statePatterns.getOrDefault(cell.state, defaultPattern());
-		PlantSpread.PlantResult r = PlantSpread.spread(world, chunk, cell.transitionProgress, pattern, arch, rng, MAX_BLOCKS);
+		PlantSpread.PlantResult r = PlantSpread.spread(world, chunk, cell.transitionProgress, pattern, arch, cell.protectionHeat, rng, MAX_BLOCKS);
 		NaturalDecay.apply(world, chunk, r.existing(), r.densityTarget(), decayRate, decayMaxRemovals, cell.protectionHeat, arch.nativePlants(), rng);
 		if (enclosedEnabled && !enclosedPatterns.isEmpty()) {
-			EnclosedSpace.apply(world, chunk, enclosedPatterns, humidityBonus, enclosedMaxPerChunk, floodRadius, rng, MAX_BLOCKS);
+			EnclosedSpace.apply(world, chunk, enclosedPatterns, humidityBonus, enclosedMaxPerChunk, floodRadius, cell.protectionHeat, rng, MAX_BLOCKS);
 		}
 		double mossCover = chunk.getPersistentDataContainer().getOrDefault(MOSS_COVER, PersistentDataType.DOUBLE, 0.0);
 		double aquaCover = chunk.getPersistentDataContainer().getOrDefault(AQUATIC_COVER, PersistentDataType.DOUBLE, 0.0);
 		double[] coverage = {mossCover, aquaCover};
-		CoverLayers.apply(world, chunk, coverConfig, arch, coverage, rng, MAX_BLOCKS);
+		CoverLayers.apply(world, chunk, coverConfig, arch, cell.protectionHeat, coverage, rng, MAX_BLOCKS);
 		chunk.getPersistentDataContainer().set(MOSS_COVER, PersistentDataType.DOUBLE, coverage[0]);
 		chunk.getPersistentDataContainer().set(AQUATIC_COVER, PersistentDataType.DOUBLE, coverage[1]);
 		if (cropsEnabled) {
@@ -391,7 +391,7 @@ public final class WeatheringPlugin extends JavaPlugin {
 					Archetype arch = archetypeFor(w, c);
 					List<String> pattern = defaultPattern();
 					java.util.List<Material> targets = PlantSpread.resolveTargets(w, c, pattern);
-					PlantSpread.PlantResult r = PlantSpread.spread(w, c, 1.0, pattern, arch, new Random(), 32);
+					PlantSpread.PlantResult r = PlantSpread.spread(w, c, 1.0, pattern, arch, 0.0, new Random(), 32);
 					int top = w.getHighestBlockYAt(x, z);
 					sender.sendMessage("spread chunk " + (x >> 4) + "," + (z >> 4) + " changes=" + r.changes()
 						+ " targets=" + targets + " topY=" + top + " block@=" + w.getBlockAt(x, top, z).getType());
