@@ -63,4 +63,29 @@ class TransitionEngineTest {
 		assertNull(TransitionEngine.evaluate(rules, "grassland", "plains", 0.1, 0.1, 0.1, 1000, new Random(6)));
 		assertEquals("desert", TransitionEngine.evaluate(rules, "grassland", "badlands", 0.1, 0.1, 0.1, 1000, new Random(6)));
 	}
+
+	@Test
+	void validateStateRefsCatchesUnknownAndBadRate() {
+		java.util.Set<String> states = java.util.Set.of("grassland", "desert");
+		List<TransitionEngine.TransitionRule> rules = List.of(
+			new TransitionEngine.TransitionRule("grassland", "desert", List.of(), 400, 1, 0.5,
+				TransitionEngine.Requirement.none()),
+			new TransitionEngine.TransitionRule("grassland", "missing", List.of(), 400, 1, 0.5,
+				TransitionEngine.Requirement.none()),          // to 未定义
+			new TransitionEngine.TransitionRule("ghost", "desert", List.of(), 400, 1, 0.5,
+				TransitionEngine.Requirement.none()),          // from 未定义
+			new TransitionEngine.TransitionRule("desert", "grassland", List.of(), 400, 1, 1.5,
+				TransitionEngine.Requirement.none()));         // rate>1
+		List<String> errors = TransitionEngine.validateStateRefs(rules, states);
+		assertEquals(3, errors.size());
+	}
+
+	@Test
+	void validateStateRefsCleanWhenAllDefined() {
+		java.util.Set<String> states = java.util.Set.of("grassland", "desert");
+		List<TransitionEngine.TransitionRule> rules = List.of(
+			new TransitionEngine.TransitionRule("grassland", "desert", List.of(), 400, 1, 0.5,
+				TransitionEngine.Requirement.none()));
+		assertTrue(TransitionEngine.validateStateRefs(rules, states).isEmpty());
+	}
 }

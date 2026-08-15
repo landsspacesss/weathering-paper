@@ -72,4 +72,12 @@ class EnclosedLogicTest {
 		assertEquals("minecraft:short_grass", EnclosedLogic.selectorBlock("grass"));
 		assertNull(EnclosedLogic.selectorBlock("cave_vines"));
 	}
+
+	@Test
+	void cavePatternDetectedForDarkWetOnly() {
+		assertTrue(EnclosedLogic.isCavePattern(darkWet()));    // 暗湿洞穴图案：长地衣/藤蔓/蘑菇
+		assertFalse(EnclosedLogic.isCavePattern(brightDry())); // 明亮温室图案：长草花
+		EnclosedLogic.PatternSpec empty = new EnclosedLogic.PatternSpec(-1, 7, 0.5, -1, List.of(), List.of(), List.of());
+		assertFalse(EnclosedLogic.isCavePattern(empty));       // 空图案非洞穴
+	}
 }

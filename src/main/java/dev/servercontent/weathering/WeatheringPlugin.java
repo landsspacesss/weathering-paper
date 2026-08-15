@@ -26,6 +26,7 @@ public final class WeatheringPlugin extends JavaPlugin {
 
 	private Archetype defaultArchetype;
 	private final Map<String, Archetype> biomes = new HashMap<>();
+	private List<Archetype> climateFallbacks = new java.util.ArrayList<>();
 	private double decayRate = 0.05;
 	private int decayMaxRemovals = 8;
 	private double protectionHeat = 0; // 玩家活动区保护，后续
@@ -33,6 +34,8 @@ public final class WeatheringPlugin extends JavaPlugin {
 	private int enclosedMaxPerChunk = 8;
 	private int floodRadius = 8;
 	private double humidityBonus = 0.0;
+	private boolean growCaves = false; // 天然洞穴默认不生长地衣/蘑菇（暗湿图案）
+	private ClimateConfig climateConfig = ClimateConfig.DEFAULT;
 	private List<EnclosedLogic.PatternSpec> enclosedPatterns = new java.util.ArrayList<>();
 	private CoverLayers.CoverConfig coverConfig = new CoverLayers.CoverConfig(true, 0.5, 0.01, true, 0.4, true);
 	private boolean cropsEnabled = true;
@@ -52,6 +55,18 @@ public final class WeatheringPlugin extends JavaPlugin {
 	private static final double DROUGHT_DECAY = 0.02;
 	private static final double HEAT_HALF_LIFE = 1200.0;
 	private double globalRate = 1.0; // /weathering rate N，缩放生态速率
+	private List<String> configErrors = new java.util.ArrayList<>();
+	private byte[] lastGoodConfig = null; // 上次校验通过的配置快照，reload 失败时回滚到它
+
+	// 离线补算：区块远离玩家时也演化（对应原版 TimeBudgetScheduler catch-up）
+	private static final long CATCH_UP_TRIGGER_TICKS = 5L * 60L * 20L;   // 离开 5 分钟即补算
+	private static final long CATCH_UP_MAX_ELAPSED_TICKS = 3L * 24_000L; // 最多补 3 游戏天
+	private static final long CATCH_UP_STEP_TICKS = 20L * 60L;           // 每步 1 游戏分钟
+	private static final int CATCH_UP_MAX_QUEUE = 512;
+	private static final int CATCH_UP_MAX_STEPS_PER_PASS = 60;           // 每 pass 每区块最多推进 1 小时
+	private static final int CATCH_UP_MAX_CHUNKS_PER_PASS = 4;           // 每 pass 最多补 4 个区块（防卡）
+	private final java.util.ArrayDeque<CatchUp> catchUpQueue = new java.util.ArrayDeque<>();
+	private final java.util.Set<Long> catchUpQueued = new java.util.HashSet<>();
 
 	private int taskId;
 
@@ -59,6 +74,22 @@ public final class WeatheringPlugin extends JavaPlugin {
 	public void onEnable() {
 		saveDefaultConfig();
 		loadConfig();
+		if (!configErrors.isEmpty()) {
+			getLogger().warning("配置存在 " + configErrors.size() + " 处错误，可能按默认值/兜底运行：");
+			for (String e : configErrors) {
+				getLogger().warning("  - " + e);
+			}
+		}
+		getServer().getPluginManager().registerEvents(new org.bukkit.event.Listener() {
+			@org.bukkit.event.EventHandler
+			public void onLoad(org.bukkit.event.world.ChunkLoadEvent e) {
+				queueCatchUp(e.getChunk());
+			}
+		}, this);
+		// 记录"上次校验通过的配置"，供 /reload 失败时回滚
+		if (configErrors.isEmpty()) {
+			lastGoodConfig = readConfigFileBytes();
+		}
 		taskId = getServer().getScheduler().runTaskTimer(this, this::tickAll, 20L, PASS_INTERVAL).getTaskId();
 		getLogger().info("weathering 植物扩散已启用");
 	}
@@ -73,13 +104,22 @@ public final class WeatheringPlugin extends JavaPlugin {
 				biomes.put(k.toLowerCase(), readArchetype(bio.getConfigurationSection(k), defaultArchetype));
 			}
 		}
+		climateFallbacks = new java.util.ArrayList<>();
+		ConfigurationSection fbSection = getConfig().getConfigurationSection("climateFallbacks");
+		if (fbSection != null) {
+			for (String k : fbSection.getKeys(false)) {
+				climateFallbacks.add(readArchetype(fbSection.getConfigurationSection(k), defaultArchetype));
+			}
+		}
 		decayRate = getConfig().getDouble("decay.rate", 0.05);
 		decayMaxRemovals = getConfig().getInt("decay.maxRemovals", 8);
 		enclosedEnabled = getConfig().getBoolean("enclosedSpace.enabled", false);
 		enclosedMaxPerChunk = getConfig().getInt("enclosedSpace.maxPerChunk", 8);
 		floodRadius = getConfig().getInt("enclosedSpace.floodRadius", 8);
 		humidityBonus = getConfig().getDouble("enclosedSpace.humidityBonus", 0.0);
+		growCaves = getConfig().getBoolean("enclosedSpace.growCaves", false);
 		enclosedPatterns = readPatterns(getConfig().getConfigurationSection("enclosedSpace.patterns"));
+		climateConfig = readClimateConfig(getConfig().getConfigurationSection("climate"));
 		boolean mossOn = getConfig().getBoolean("coverLayers.moss.enabled", true);
 		boolean aquaOn = getConfig().getBoolean("coverLayers.aquatic.enabled", true);
 		boolean vineOn = getConfig().getBoolean("coverLayers.vine.enabled", true);
@@ -116,6 +156,51 @@ public final class WeatheringPlugin extends JavaPlugin {
 		cactusGrowthChance = getConfig().getDouble("cactus.growthChance", 0.05);
 		cactusFlowerChance = getConfig().getDouble("cactus.flowerChance", 0.02);
 		cactusMaxFlowers = getConfig().getInt("cactus.maxFlowersPerChunk", 4);
+		configErrors = validateConfig();
+	}
+
+	/** 校验解析后的配置，返回错误列表；无错误返回空表。坏配置不该静默生效。 */
+	private List<String> validateConfig() {
+		List<String> errors = new java.util.ArrayList<>();
+		if (defaultArchetype.targetDensity() < 0.0) {
+			errors.add("defaultArchetype.targetDensity 不能为负");
+		}
+		for (var e : biomes.entrySet()) {
+			if (e.getValue().targetDensity() < 0.0) {
+				errors.add("biome '" + e.getKey() + "' targetDensity 不能为负");
+			}
+		}
+		if (climateConfig.heatBonus() < 0 || climateConfig.heatBonusMax() < 0
+			|| climateConfig.waterPerBlockHumidity() < 0 || climateConfig.waterHumidityMax() < 0) {
+			errors.add("climate 的 heatBonus/heatBonusMax/waterPerBlockHumidity/waterHumidityMax 不能为负");
+		}
+		if (climateConfig.heatRadius() < 0 || climateConfig.waterRadius() < 0) {
+			errors.add("climate 的 heatRadius/waterRadius 不能为负");
+		}
+		if (decayRate < 0.0 || decayRate > 1.0) {
+			errors.add("decay.rate 应在 [0,1]");
+		}
+		if (decayMaxRemovals < 0) {
+			errors.add("decay.maxRemovals 不能为负");
+		}
+		if (enclosedMaxPerChunk < 0 || floodRadius < 0) {
+			errors.add("enclosedSpace 的 maxPerChunk/floodRadius 不能为负");
+		}
+		if (humidityBonus < 0.0 || humidityBonus > 1.0) {
+			errors.add("enclosedSpace.humidityBonus 应在 [0,1]");
+		}
+		if (cactusGrowthChance < 0.0 || cactusGrowthChance > 1.0
+			|| cactusFlowerChance < 0.0 || cactusFlowerChance > 1.0) {
+			errors.add("cactus 的 growthChance/flowerChance 应在 [0,1]");
+		}
+		if (cropMaxPerPass < 0) {
+			errors.add("crops.maxPerPass 不能为负");
+		}
+		// 状态引用校验
+		java.util.Set<String> defined = new java.util.HashSet<>(statePatterns.keySet());
+		defined.add(defaultState);
+		errors.addAll(TransitionEngine.validateStateRefs(transitions, defined));
+		return errors;
 	}
 
 	private List<TransitionEngine.TransitionRule> readTransitions(ConfigurationSection s) {
@@ -164,6 +249,20 @@ public final class WeatheringPlugin extends JavaPlugin {
 		return out;
 	}
 
+	private ClimateConfig readClimateConfig(ConfigurationSection s) {
+		if (s == null) {
+			return ClimateConfig.DEFAULT;
+		}
+		return new ClimateConfig(
+			s.getDouble("heatBonus", ClimateConfig.DEFAULT.heatBonus()),
+			s.getDouble("heatBonusMax", ClimateConfig.DEFAULT.heatBonusMax()),
+			s.getInt("heatRadius", ClimateConfig.DEFAULT.heatRadius()),
+			s.getStringList("heatTags"),
+			s.getDouble("waterPerBlockHumidity", ClimateConfig.DEFAULT.waterPerBlockHumidity()),
+			s.getDouble("waterHumidityMax", ClimateConfig.DEFAULT.waterHumidityMax()),
+			s.getInt("waterRadius", ClimateConfig.DEFAULT.waterRadius()));
+	}
+
 	private Archetype readArchetype(ConfigurationSection s, Archetype fallback) {
 		if (s == null) {
 			return fallback;
@@ -186,7 +285,13 @@ public final class WeatheringPlugin extends JavaPlugin {
 		scale.put("moss", s.getDouble("scale.moss", fallback.scale().getOrDefault("moss", 1.0)));
 		scale.put("vine", s.getDouble("scale.vine", fallback.scale().getOrDefault("vine", 0.0)));
 		scale.put("crop", s.getDouble("scale.crop", fallback.scale().getOrDefault("crop", 1.0)));
-		return new Archetype(pattern, density, nativePlants, scale);
+		Archetype.ClimateFallback fb = null;
+		if (s.contains("climateFallback")) {
+			fb = new Archetype.ClimateFallback(
+				s.getDouble("climateFallback.minTemp", 0.0),
+				s.getDouble("climateFallback.minDownfall", 0.0));
+		}
+		return new Archetype(pattern, density, nativePlants, scale, fb);
 	}
 
 	@Override
@@ -197,9 +302,10 @@ public final class WeatheringPlugin extends JavaPlugin {
 	}
 
 	private void tickAll() {
-		long now = getServer().getCurrentTick();
-		long rotation = now / PASS_INTERVAL; // 每轮轮转偏移
+		drainCatchUp();
 		for (World world : getServer().getWorlds()) {
+			long now = world.getFullTime(); // 持久游戏时间：只在运行期前进，重启不误触发补算
+			long rotation = now / PASS_INTERVAL; // 每轮轮转偏移
 			Random rng = new Random();
 			for (Chunk chunk : world.getLoadedChunks()) {
 				// 每轮只处理 1/ROTATION 区块，避免一次 pass 处理全部加载区块拖低 TPS
@@ -209,6 +315,60 @@ public final class WeatheringPlugin extends JavaPlugin {
 				processChunk(world, chunk, rng, now);
 			}
 		}
+	}
+
+	/** 区块加载时，若之前处理过且离开较久（超过触发阈值）则入补算队列。
+	 *  新生成区块（lastPassTick=0）不补算，正常从 0 起步。 */
+	private void queueCatchUp(Chunk chunk) {
+		World world = chunk.getWorld();
+		long now = world.getFullTime();
+		EcoCell cell = EcoCell.read(chunk);
+		if (cell.lastPassTick <= 0 || now - cell.lastPassTick < CATCH_UP_TRIGGER_TICKS) {
+			return;
+		}
+		long packed = ((long) chunk.getX() << 32) | (chunk.getZ() & 0xffffffffL);
+		if (catchUpQueued.size() >= CATCH_UP_MAX_QUEUE || !catchUpQueued.add(packed)) {
+			return;
+		}
+		catchUpQueue.addLast(new CatchUp(world, chunk.getX(), chunk.getZ()));
+	}
+
+	/** 增量补算：把离开期间的时间按游戏分钟逐步推进区块演化（每 pass 限流，防卡）。 */
+	private void drainCatchUp() {
+		int chunks = 0;
+		while (!catchUpQueue.isEmpty() && chunks < CATCH_UP_MAX_CHUNKS_PER_PASS) {
+			CatchUp c = catchUpQueue.poll();
+			World world = c.world();
+			long packed = ((long) c.x() << 32) | (c.z() & 0xffffffffL);
+			catchUpQueued.remove(packed);
+			if (world == null || !world.isChunkLoaded(c.x(), c.z())) {
+				continue; // 世界/区块已卸载：取消
+			}
+			Chunk chunk = world.getChunkAt(c.x(), c.z());
+			long now = world.getFullTime();
+			EcoCell cell = EcoCell.read(chunk);
+			long elapsed = now - cell.lastPassTick;
+			if (cell.lastPassTick <= 0 || elapsed <= CATCH_UP_TRIGGER_TICKS) {
+				continue;
+			}
+			long simulated = Math.min(elapsed, CATCH_UP_MAX_ELAPSED_TICKS);
+			long startNow = now - simulated;
+			int steps = (int) Math.min(CATCH_UP_MAX_STEPS_PER_PASS, simulated / CATCH_UP_STEP_TICKS);
+			Random rng = new Random();
+			for (int i = 1; i <= steps; i++) {
+				processChunk(world, chunk, rng, startNow + i * CATCH_UP_STEP_TICKS);
+			}
+			// 若还有大量剩余时间，重新入队下个 pass 继续补
+			if (simulated > steps * CATCH_UP_STEP_TICKS && catchUpQueued.size() < CATCH_UP_MAX_QUEUE) {
+				catchUpQueued.add(packed);
+				catchUpQueue.addLast(c);
+			}
+			chunks++;
+		}
+	}
+
+	/** 补算队列项。 */
+	private record CatchUp(World world, int x, int z) {
 	}
 
 	/** 完整生态管线：能量积累 → 干旱压力 → 热度衰减 → 状态迁移 → 进度淡入 → 各 pass。 */
@@ -238,8 +398,9 @@ public final class WeatheringPlugin extends JavaPlugin {
 		int bx = chunk.getX() * 16 + 8;
 		int bz = chunk.getZ() * 16 + 8;
 		int by = world.getHighestBlockYAt(bx, bz);
-		double humidityFactor = climateHumidity(world, bx, by, bz);
-		double light = world.getBlockAt(bx, by + 1, bz).getLightLevel();
+		ClimateSampler.Sampled climate = MicroClimate.sample(world, bx, by, bz, climateConfig);
+		double humidityFactor = climate.biomeHumidity();
+		double light = climate.light();
 		cell.humidityEnergy += humidityFactor * ENERGY_PER_TICK * dt * globalRate;
 		cell.sunEnergy += (light / 15.0) * ENERGY_PER_TICK * dt * globalRate;
 		if (humidityFactor < 0.30) {
@@ -265,7 +426,13 @@ public final class WeatheringPlugin extends JavaPlugin {
 		PlantSpread.PlantResult r = PlantSpread.spread(world, chunk, cell.transitionProgress, pattern, arch, cell.protectionHeat, rng, MAX_BLOCKS);
 		NaturalDecay.apply(world, chunk, r.existing(), r.densityTarget(), decayRate, decayMaxRemovals, cell.protectionHeat, arch.nativePlants(), rng);
 		if (enclosedEnabled && !enclosedPatterns.isEmpty()) {
-			EnclosedSpace.apply(world, chunk, enclosedPatterns, humidityBonus, enclosedMaxPerChunk, floodRadius, cell.protectionHeat, rng, MAX_BLOCKS);
+			// 默认天然洞穴不生长地衣/蘑菇：growCaves=false 时跳过暗湿(洞穴)图案，只留明亮温室图案
+			List<EnclosedLogic.PatternSpec> patterns = growCaves
+				? enclosedPatterns
+				: enclosedPatterns.stream().filter(p -> !EnclosedLogic.isCavePattern(p)).toList();
+			if (!patterns.isEmpty()) {
+				EnclosedSpace.apply(world, chunk, patterns, humidityBonus, enclosedMaxPerChunk, floodRadius, cell.protectionHeat, rng, MAX_BLOCKS, climateConfig);
+			}
 		}
 		double mossCover = chunk.getPersistentDataContainer().getOrDefault(MOSS_COVER, PersistentDataType.DOUBLE, 0.0);
 		double aquaCover = chunk.getPersistentDataContainer().getOrDefault(AQUATIC_COVER, PersistentDataType.DOUBLE, 0.0);
@@ -303,10 +470,6 @@ public final class WeatheringPlugin extends JavaPlugin {
 		return false;
 	}
 
-	private double climateHumidity(World world, int x, int y, int z) {
-		return 0.4; // 简化：群系湿度采样后续细化
-	}
-
 	private String biomeKey(World world, int x, int y, int z) {
 		return world.getBiome(x, y, z).getKey().getKey();
 	}
@@ -314,8 +477,17 @@ public final class WeatheringPlugin extends JavaPlugin {
 	private Archetype archetypeFor(World world, Chunk chunk) {
 		int bx = chunk.getX() * 16 + 8;
 		int bz = chunk.getZ() * 16 + 8;
-		Biome b = world.getBiome(bx, world.getHighestBlockYAt(bx, bz), bz);
-		return biomes.getOrDefault(b.getKey().getKey(), defaultArchetype);
+		int by = world.getHighestBlockYAt(bx, bz);
+		String key = world.getBiome(bx, by, bz).getKey().getKey();
+		Archetype explicit = biomes.get(key);
+		if (explicit != null) {
+			return explicit;
+		}
+		if (!climateFallbacks.isEmpty()) {
+			ClimateNms.BiomeClimate bc = ClimateNms.climate(world, bx, by, bz);
+			return EcoBiomes.resolve(key, biomes, climateFallbacks, bc.baseTemperature(), bc.downfall());
+		}
+		return defaultArchetype;
 	}
 
 	/** 命令：/weathering rate [N] | status [x z] | reload | spread|buildtest <x> <z>。 */
@@ -338,9 +510,21 @@ public final class WeatheringPlugin extends JavaPlugin {
 				return true;
 			}
 			case "reload" -> {
+				byte[] candidate = readConfigFileBytes();
 				reloadConfig();
 				loadConfig();
-				sender.sendMessage("已重载配置（速率保持 " + globalRate + "）");
+				if (!configErrors.isEmpty()) {
+					// 校验失败：回滚到上次通过的配置再加载，坏配置不生效
+					List<String> errors = new java.util.ArrayList<>(configErrors);
+					restoreConfig(lastGoodConfig);
+					sender.sendMessage("配置校验失败，已回滚到上次有效配置，共 " + errors.size() + " 处：");
+					for (String e : errors) {
+						sender.sendMessage("  - " + e);
+					}
+					return true;
+				}
+				lastGoodConfig = candidate;
+				sender.sendMessage("已重载配置（速率保持 " + globalRate + "，校验通过）");
 				return true;
 			}
 			case "status" -> {
@@ -365,6 +549,7 @@ public final class WeatheringPlugin extends JavaPlugin {
 				Chunk c = w.getChunkAt(x >> 4, z >> 4);
 				EcoCell cell = EcoCell.read(c);
 				Biome b = w.getBiome(x, w.getHighestBlockYAt(x, z), z);
+				ClimateSampler.Sampled clim = MicroClimate.sample(w, x, w.getHighestBlockYAt(x, z), z, climateConfig);
 				sender.sendMessage("chunk " + (x >> 4) + "," + (z >> 4)
 					+ " biome=" + b.getKey().getKey()
 					+ " state=" + cell.state
@@ -372,7 +557,34 @@ public final class WeatheringPlugin extends JavaPlugin {
 					+ " sun=" + String.format("%.2f", cell.sunEnergy)
 					+ " hum=" + String.format("%.2f", cell.humidityEnergy)
 					+ " stress=" + String.format("%.2f", cell.moistureStress)
+					+ " temp=" + String.format("%.2f", clim.temperature())
+					+ " climHum=" + String.format("%.2f", clim.biomeHumidity())
 					+ " rate=" + globalRate);
+				return true;
+			}
+			case "catchuptest" -> {
+				if (args.length < 3) {
+					sender.sendMessage("用法: /weathering catchuptest <x> <z>");
+					return true;
+				}
+				try {
+					int x = Integer.parseInt(args[1]);
+					int z = Integer.parseInt(args[2]);
+					World w = getServer().getWorlds().get(0);
+					Chunk c = w.getChunkAt(x >> 4, z >> 4);
+					EcoCell cell = EcoCell.read(c);
+					double before = cell.humidityEnergy;
+					cell.lastPassTick = w.getFullTime() - 24_000L; // 回拨 1 游戏天
+					cell.write(c);
+					queueCatchUp(c);
+					drainCatchUp();
+					double after = EcoCell.read(c).humidityEnergy; // 重读 PDC 反映补算结果
+					sender.sendMessage("catchuptest chunk " + (x >> 4) + "," + (z >> 4)
+						+ " humEnergy before=" + String.format("%.1f", before)
+						+ " after=" + String.format("%.1f", after));
+				} catch (NumberFormatException e) {
+					sender.sendMessage("坐标需为整数");
+				}
 				return true;
 			}
 			case "spread", "buildtest" -> {
@@ -405,11 +617,31 @@ public final class WeatheringPlugin extends JavaPlugin {
 		return true;
 	}
 
+	private byte[] readConfigFileBytes() {
+		try {
+			return java.nio.file.Files.readAllBytes(new java.io.File(getDataFolder(), "config.yml").toPath());
+		} catch (java.io.IOException e) {
+			return null;
+		}
+	}
+
+	private void restoreConfig(byte[] bytes) {
+		if (bytes == null) {
+			return;
+		}
+		try {
+			java.nio.file.Files.write(new java.io.File(getDataFolder(), "config.yml").toPath(), bytes);
+			reloadConfig();
+			loadConfig();
+		} catch (java.io.IOException ignored) {
+		}
+	}
+
 	/** 命令补全。 */
 	@Override
 	public List<String> onTabComplete(org.bukkit.command.CommandSender sender, org.bukkit.command.Command command, String alias, String[] args) {
 		if (args.length == 1) {
-			return java.util.List.of("rate", "status", "reload", "spread", "buildtest").stream()
+			return java.util.List.of("rate", "status", "reload", "spread", "buildtest", "catchuptest").stream()
 				.filter(s -> s.startsWith(args[0].toLowerCase())).toList();
 		}
 		return java.util.List.of();

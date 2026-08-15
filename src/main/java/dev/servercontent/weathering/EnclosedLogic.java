@@ -82,4 +82,23 @@ public final class EnclosedLogic {
 	private static boolean isSelector(String s) {
 		return "flower".equals(s) || "grass".equals(s) || "fern".equals(s) || "vine".equals(s) || "cactus".equals(s);
 	}
+
+	/** 是否洞穴图案：floor/ceiling/wall 全是洞穴类方块（蘑菇/cave_vines/glow_lichen/moss_block/moss）。
+	 * 天然洞穴默认不生长（growCaves=false 时跳过此类图案），只保留明亮温室图案。 */
+	public static boolean isCavePattern(PatternSpec p) {
+		if (p == null) {
+			return false;
+		}
+		for (List<String> list : List.of(p.floor(), p.ceiling(), p.wall())) {
+			for (String id : list) {
+				if ("moss".equals(id)) {
+					return true; // 洞穴地板苔藓
+				}
+				if ("cave".equals(PlantCategories.plantCategoryId(id))) {
+					return true; // cave_vines/glow_lichen/mushroom/moss_block
+				}
+			}
+		}
+		return false;
+	}
 }

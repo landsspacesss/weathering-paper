@@ -772,6 +772,29 @@ biomes:
     scale:
 
 
+# 气候兜底：未在 biomes 显式映射的群系（如新群系/mod 群系）按 (温度, 降水量) 最近距离归属
+climateFallbacks:
+  desert:
+    targetPattern: [ "cactus" ]
+    targetDensity: 0.05
+    nativePlants: [ "cactus", "grass" ]
+    climateFallback: { minTemp: 1.0, minDownfall: 0.0 }
+  jungle:
+    targetPattern: [ "grass", "flower" ]
+    targetDensity: 0.8
+    nativePlants: [ "vine", "moss", "flower", "grass" ]
+    climateFallback: { minTemp: 0.7, minDownfall: 0.5 }
+  snowy:
+    targetPattern: [ "grass" ]
+    targetDensity: 0.05
+    nativePlants: [ "fern", "grass" ]
+    climateFallback: { minTemp: -1.0, minDownfall: 0.3 }
+  forest:
+    targetPattern: [ "grass", "fern", "flower" ]
+    targetDensity: 0.6
+    nativePlants: [ "flower", "grass", "fern" ]
+    climateFallback: { minTemp: 0.0, minDownfall: 0.3 }
+
 # 生态状态：state -> targetPattern（驱动扩散的目标植物）
 defaultState: grassland
 states:
@@ -816,12 +839,24 @@ decay:
   rate: 0.05
   maxRemovals: 8
 
+# 气候采样（对应原版 MicroClimate）：湿度/温度由群系基温+降水+降雨+水面+热源推导，不再写死 0.4
+climate:
+  heatBonus: 0.15
+  heatBonusMax: 0.6
+  heatRadius: 4
+  heatTags: [ ]      # 如 [ "campfire", "torch", "fire", "magma_block" ]；空则跳过热源扫描
+  waterPerBlockHumidity: 0.05
+  waterHumidityMax: 0.30
+  waterRadius: 4
+
 # 密闭空间（温室/洞穴/地下室）：密闭检测（洪泛）+ 光/湿度 → 图案 → 种源扩散
 enclosedSpace:
   enabled: true
   maxPerChunk: 4
   floodRadius: 5
   humidityBonus: 0.0
+  # 天然洞穴默认不生长地衣/蘑菇（跳过暗湿图案）；true 才在暗密闭空间长 cave_vines/glow_lichen/mushroom
+  growCaves: false
   patterns:
     brightDry:
       minLight: 7

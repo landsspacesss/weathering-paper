@@ -28,7 +28,8 @@ public final class EnclosedSpace {
 
 	/** 一个区块的一次密闭空间 pass。返回放置数。 */
 	public static int apply(World world, Chunk chunk, List<EnclosedLogic.PatternSpec> patterns,
-	                        double humidityBonus, int maxPerChunk, int floodRadius, double protectionHeat, Random rng, int maxBlocks) {
+	                        double humidityBonus, int maxPerChunk, int floodRadius, double protectionHeat, Random rng, int maxBlocks,
+	                        ClimateConfig climateConfig) {
 		if (patterns == null || patterns.isEmpty() || maxBlocks <= 0) {
 			return 0;
 		}
@@ -46,7 +47,9 @@ public final class EnclosedSpace {
 				continue;
 			}
 			int light = Math.max(floor.getBlock().getLightFromSky(), floor.getBlock().getLightFromBlocks());
-			double humidity = EnclosedLogic.enclosedHumidity(biomeHumidity(world, floor), humidityBonus);
+			double humidity = EnclosedLogic.enclosedHumidity(
+				MicroClimate.sample(world, floor.getBlockX(), floor.getBlockY(), floor.getBlockZ(), climateConfig).biomeHumidity(),
+				humidityBonus);
 			EnclosedLogic.PatternSpec pattern = EnclosedLogic.matchPattern(patterns, light, humidity);
 			if (pattern == null) {
 				continue; // 暗干：不长
@@ -63,11 +66,6 @@ public final class EnclosedSpace {
 			changes += growWall(world, floor, wallSeeds, budget, rng);
 		}
 		return changes;
-	}
-
-	private static double biomeHumidity(World world, Location pos) {
-		// 湿度采样从群系获取；当前简化用固定值（后续可据降雨量细化）
-		return 0.4;
 	}
 
 	/** 从顶部向下找第一个「空气/可替换 + 下方实心 + 密闭（洪泛困住）」的 spot。 */

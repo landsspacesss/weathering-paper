@@ -22,6 +22,27 @@ public final class TransitionEngine {
 	                             int priority, double rate, Requirement requires) {
 	}
 
+	/** 纯函数：校验迁移规则的 from/to 是否都指向已定义状态。返回错误信息；无误返回空表。 */
+	public static List<String> validateStateRefs(List<TransitionRule> rules, java.util.Set<String> definedStates) {
+		List<String> errors = new ArrayList<>();
+		for (TransitionRule rule : rules) {
+			if (rule == null) {
+				errors.add("存在空迁移规则");
+				continue;
+			}
+			if (!definedStates.contains(rule.from())) {
+				errors.add("迁移 from 状态 '" + rule.from() + "' 未定义（states 里没有）");
+			}
+			if (!definedStates.contains(rule.to())) {
+				errors.add("迁移 to 状态 '" + rule.to() + "' 未定义（states 里没有）");
+			}
+			if (rule.rate() < 0.0 || rule.rate() > 1.0) {
+				errors.add("迁移 '" + rule.from() + "->" + rule.to() + "' rate 应在 [0,1]，实际 " + rule.rate());
+			}
+		}
+		return errors;
+	}
+
 	/**
 	 * 纯函数：在满足条件的规则中按 priority 取最高档，同级按 rate 用给定 rng 掷骰。
 	 * 返回目标状态 id；无规则满足返回 null。结果仅依赖入参与 rng，可复现。
