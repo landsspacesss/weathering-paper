@@ -28,6 +28,10 @@ public final class TreeCA {
 	private static final double V_PROB = 0.50;
 	/** 最小树叶数（扩散太稀疏时兜底，防退化只剩 1 叶）。 */
 	private static final int MIN_LEAVES = 6;
+	/** 叶最少扇区的概率加成（提高，更均匀、更不圆）。 */
+	private static final double OCTANT_BOOST = 1.9;
+	/** 空扇区（0 叶）的加成（更高，保证从相邻叶子进入、不出现整片空缺）。 */
+	private static final double EMPTY_BOOST = 2.8;
 
 	private TreeCA() {
 	}
@@ -90,7 +94,16 @@ public final class TreeCA {
 		g.set(c, h + 1, c, new Cell(LEAF, 0)); // 第一片叶（树干顶上方）
 		added.add(pack(c, h + 1, c));
 		frontier.add(new int[]{c, h + 1, c});
+		int[] qcount = new int[8]; // 八扇区叶数（围绕原木柱的 8 个水平方位）
+		qcount[sector(c, c, c)]++;
 		for (int gen = 0; gen < generations; gen++) {
+			// 每代找叶数最少的扇区，本代对其提高概率（平衡八方位，更不圆）
+			int minQ = 0;
+			for (int q = 1; q < 8; q++) {
+				if (qcount[q] < qcount[minQ]) {
+					minQ = q;
+				}
+			}
 			ArrayDeque<int[]> next = new ArrayDeque<>();
 			while (!frontier.isEmpty()) {
 				int[] cur = frontier.poll();
@@ -114,10 +127,53 @@ public final class TreeCA {
 					double axisDist = Math.sqrt((nx - c) * (nx - c) + (nz - c) * (nz - c));
 					double edge = Math.min(1.0, axisDist / Math.max(1.0, generations));
 					p *= 0.7 + 0.3 * edge;
+					// 叶最少扇区提高概率 → 树冠八方位更均匀（保持随机但对称）；空扇区更高加成保证进入
+					if (sector(nx, nz, c) == minQ) {
+						p *= (qcount[minQ] == 0) ? EMPTY_BOOST : OCTANT_BOOST;
+					}
 					if (rng.nextDouble() < p) {
 						g.set(nx, ny, nz, new Cell(LEAF, 0));
 						added.add(pack(nx, ny, nz));
+						qcount[sector(nx, nz, c)]++;
 						next.add(new int[]{nx, ny, nz});
+					}
+				}
+			}
+			// 空扇区兜底：保证每个空扇区被从相邻叶子种入一片叶（八方位都被覆盖，强平衡）
+			for (int s = 0; s < 8; s++) {
+				if (qcount[s] > 0) {
+					continue;
+				}
+				outer:
+				for (int x = 0; x < g.sx; x++) {
+					for (int y = 0; y < g.sy; y++) {
+						for (int z = 0; z < g.sz; z++) {
+							if (g.at(x, y, z).type() != LEAF) {
+								continue;
+							}
+							for (int[] d : DIRS) {
+								int nx = x + d[0], ny = y + d[1], nz = z + d[2];
+								if (nx < 0 || nx >= g.sx || ny < 0 || ny >= g.sy || nz < 0 || nz >= g.sz) {
+									continue;
+								}
+								if (added.contains(pack(nx, ny, nz))) {
+									continue;
+								}
+								if (nx == c && nz == c && ny <= h) {
+									continue;
+								}
+								if (ny < h) {
+									continue;
+								}
+								if (sector(nx, nz, c) == s) {
+									g.set(nx, ny, nz, new Cell(LEAF, 0));
+									added.add(pack(nx, ny, nz));
+									qcount[s]++;
+									next.add(new int[]{nx, ny, nz});
+									break outer;
+								}
+							}
+						}
 					}
 				}
 			}
@@ -143,6 +199,15 @@ public final class TreeCA {
 				}
 			}
 		}
+	}
+
+	/** 围绕原木柱(c,c)把水平面分 8 个扇区（45° 一方位），中心=接触叶子的最高原木的 xz。 */
+	private static int sector(int nx, int nz, int c) {
+		double ang = Math.toDegrees(Math.atan2(nz - c, nx - c));
+		if (ang < 0) {
+			ang += 360;
+		}
+		return (int) (ang / 45.0) % 8;
 	}
 
 	private static long pack(int x, int y, int z) {

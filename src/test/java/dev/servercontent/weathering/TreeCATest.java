@@ -108,6 +108,30 @@ class TreeCATest {
 	}
 
 	@Test
+	void canopyOctantsRoughlyBalanced() {
+		// 八扇区（围绕原木柱的 8 个水平方位）树叶数应较均匀 → 树冠八方向对称、不圆
+		// 用 demo 用的 seed 128（树冠正常，不是 tiny 退化情况）
+		List<int[]> blocks = collect(6, 6, 3, 128L);
+		int[] q = new int[8];
+		for (int[] b : blocks) {
+			if (b[3] == 3) {
+				double ang = Math.toDegrees(Math.atan2(b[2], b[0]));
+				if (ang < 0) {
+					ang += 360;
+				}
+				q[(int) (ang / 45.0) % 8]++;
+			}
+		}
+		int min = Integer.MAX_VALUE, max = 0;
+		for (int v : q) {
+			min = Math.min(min, v);
+			max = Math.max(max, v);
+		}
+		assertTrue(min >= 3, "每个方位扇区都应有树叶，最少 " + min);
+		assertTrue(max <= min * 6 + 4, "最少扇区 " + min + " 不应远少于最多 " + max);
+	}
+
+	@Test
 	void trunkMaterialFenceThenLog() {
 		assertFalse(TreeGrowth.trunkIsLog(1), "幼苗用栅栏");
 		assertFalse(TreeGrowth.trunkIsLog(2));
