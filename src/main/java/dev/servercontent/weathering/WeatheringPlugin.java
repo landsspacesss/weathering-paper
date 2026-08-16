@@ -124,7 +124,8 @@ public final class WeatheringPlugin extends JavaPlugin {
 		enclClimate = new EnclosedClimateConfig(
 			getConfig().getDouble("enclosedSpace.climate.coolingPerBlock", EnclosedClimateConfig.DEFAULT.coolingPerBlock()),
 			getConfig().getDouble("enclosedSpace.climate.depthWetPerBlock", EnclosedClimateConfig.DEFAULT.depthWetPerBlock()),
-			getConfig().getDouble("enclosedSpace.climate.evolutionRate", EnclosedClimateConfig.DEFAULT.evolutionRate()));
+			getConfig().getDouble("enclosedSpace.climate.evolutionRate", EnclosedClimateConfig.DEFAULT.evolutionRate()),
+			getConfig().getDouble("enclosedSpace.climate.diffusionRate", EnclosedClimateConfig.DEFAULT.diffusionRate()));
 		boolean mossOn = getConfig().getBoolean("coverLayers.moss.enabled", true);
 		boolean aquaOn = getConfig().getBoolean("coverLayers.aquatic.enabled", true);
 		boolean vineOn = getConfig().getBoolean("coverLayers.vine.enabled", true);
@@ -433,12 +434,14 @@ public final class WeatheringPlugin extends JavaPlugin {
 		PlantSpread.PlantResult r = PlantSpread.spread(world, chunk, cell.transitionProgress, pattern, arch, cell.protectionHeat, rng, MAX_BLOCKS);
 		NaturalDecay.apply(world, chunk, r.existing(), r.densityTarget(), decayRate, decayMaxRemovals, cell.protectionHeat, arch.nativePlants(), rng);
 		if (enclosedEnabled && !enclosedPatterns.isEmpty()) {
+			// 16³ 温湿度场：深度平衡 + 3D 邻居扩散演化
+			ClimateField field = evolveClimateField(world, chunk, enclClimate);
 			// 默认天然洞穴不生长地衣/蘑菇：growCaves=false 时跳过暗湿(洞穴)图案，只留明亮温室图案
 			List<EnclosedLogic.PatternSpec> patterns = growCaves
 				? enclosedPatterns
 				: enclosedPatterns.stream().filter(p -> !EnclosedLogic.isCavePattern(p)).toList();
 			if (!patterns.isEmpty()) {
-				EnclosedSpace.apply(world, chunk, cell, patterns, humidityBonus, enclosedMaxPerChunk, floodRadius, cell.protectionHeat, dt, rng, MAX_BLOCKS, climateConfig, enclClimate);
+				EnclosedSpace.apply(world, chunk, field, patterns, humidityBonus, enclosedMaxPerChunk, floodRadius, cell.protectionHeat, rng, MAX_BLOCKS, climateConfig, enclClimate);
 			}
 		}
 		double mossCover = chunk.getPersistentDataContainer().getOrDefault(MOSS_COVER, PersistentDataType.DOUBLE, 0.0);
@@ -456,6 +459,56 @@ public final class WeatheringPlugin extends JavaPlugin {
 				cactusMaxPerChunk, cactusMaxFlowers, rng, MAX_BLOCKS);
 		}
 		cell.write(chunk);
+	}
+
+	/** 16³ 温湿度场演化：每子区块向深度平衡演化 + 与 3D 邻居（上/下/四侧）扩散热/湿。 */
+	private ClimateField evolveClimateField(World world, Chunk chunk, EnclosedClimateConfig cfg) {
+		ClimateField f = ClimateField.read(chunk);
+		int cx = chunk.getX(), cz = chunk.getZ();
+		int bx = cx * 16 + 8, bz = cz * 16 + 8;
+		int minH = world.getMinHeight();
+		int surfaceY = world.getHighestBlockYAt(bx, bz);
+		ClimateNms.BiomeClimate bc = ClimateNms.climate(world, bx, surfaceY, bz);
+		double baseHum = bc.hasPrecipitation() ? 0.58 : 0.14;
+		double waterBonus = ClimateSampler.waterHumidity(
+			MicroClimate.waterSurfaceArea(world, bx, surfaceY, bz, climateConfig.waterRadius()),
+			climateConfig.waterPerBlockHumidity(), climateConfig.waterHumidityMax());
+		ClimateField left = neighborField(world, cx - 1, cz);
+		ClimateField right = neighborField(world, cx + 1, cz);
+		ClimateField front = neighborField(world, cx, cz + 1);
+		ClimateField back = neighborField(world, cx, cz - 1);
+		double eqRate = Math.max(0.0, cfg.evolutionRate()) * PASS_INTERVAL / 24_000.0; // 每 pass 演化率
+		double diffRate = Math.max(0.0, cfg.diffusionRate());
+		double[] newTemp = new double[ClimateField.CELLS];
+		double[] newHum = new double[ClimateField.CELLS];
+		for (int i = 0; i < ClimateField.CELLS; i++) {
+			int depth = Math.max(0, surfaceY - ClimateFieldMath.cellCenterY(i, minH));
+			double tempEq = ClimateFieldMath.tempEq(bc.baseTemperature(), depth, cfg.coolingPerBlock());
+			double humEq = ClimateFieldMath.humEq(baseHum, depth, cfg.depthWetPerBlock(), waterBonus, tempEq);
+			double tUp = i < 23 ? f.temp[i + 1] : f.temp[i];
+			double tDown = i > 0 ? f.temp[i - 1] : f.temp[i];
+			newTemp[i] = ClimateFieldMath.step(f.temp[i], tempEq, tUp, tDown,
+				left != null ? left.temp[i] : f.temp[i], right != null ? right.temp[i] : f.temp[i],
+				front != null ? front.temp[i] : f.temp[i], back != null ? back.temp[i] : f.temp[i],
+				eqRate, diffRate, -0.5, 2.0);
+			double hUp = i < 23 ? f.hum[i + 1] : f.hum[i];
+			double hDown = i > 0 ? f.hum[i - 1] : f.hum[i];
+			newHum[i] = ClimateFieldMath.step(f.hum[i], humEq, hUp, hDown,
+				left != null ? left.hum[i] : f.hum[i], right != null ? right.hum[i] : f.hum[i],
+				front != null ? front.hum[i] : f.hum[i], back != null ? back.hum[i] : f.hum[i],
+				eqRate, diffRate, 0.0, 1.0);
+		}
+		System.arraycopy(newTemp, 0, f.temp, 0, ClimateField.CELLS);
+		System.arraycopy(newHum, 0, f.hum, 0, ClimateField.CELLS);
+		f.write(chunk);
+		return f;
+	}
+
+	private ClimateField neighborField(World world, int cx, int cz) {
+		if (!world.isChunkLoaded(cx, cz)) {
+			return null;
+		}
+		return ClimateField.read(world.getChunkAt(cx, cz));
 	}
 
 	private List<String> defaultPattern() {
@@ -557,6 +610,9 @@ public final class WeatheringPlugin extends JavaPlugin {
 				EcoCell cell = EcoCell.read(c);
 				Biome b = w.getBiome(x, w.getHighestBlockYAt(x, z), z);
 				ClimateSampler.Sampled clim = MicroClimate.sample(w, x, w.getHighestBlockYAt(x, z), z, climateConfig);
+				ClimateField cf = ClimateField.read(c);
+				int surf = ClimateFieldMath.cellIndex(w.getHighestBlockYAt(x, z), w.getMinHeight());
+				// 显示垂直梯度：深层(index1)/浅层(index5)/地表 三个子区块的温度与湿度
 				sender.sendMessage("chunk " + (x >> 4) + "," + (z >> 4)
 					+ " biome=" + b.getKey().getKey()
 					+ " state=" + cell.state
@@ -566,8 +622,8 @@ public final class WeatheringPlugin extends JavaPlugin {
 					+ " stress=" + String.format("%.2f", cell.moistureStress)
 					+ " temp=" + String.format("%.2f", clim.temperature())
 					+ " climHum=" + String.format("%.2f", clim.biomeHumidity())
-					+ " enclTemp=" + String.format("%.2f", cell.enclosedTemp)
-					+ " enclHum=" + String.format("%.2f", cell.enclosedHumidity)
+					+ " fieldT[d/m/s]=" + String.format("%.2f", cf.temp[1]) + "/" + String.format("%.2f", cf.temp[5]) + "/" + String.format("%.2f", cf.temp[surf])
+					+ " fieldH[d/m/s]=" + String.format("%.2f", cf.hum[1]) + "/" + String.format("%.2f", cf.hum[5]) + "/" + String.format("%.2f", cf.hum[surf])
 					+ " rate=" + globalRate);
 				return true;
 			}

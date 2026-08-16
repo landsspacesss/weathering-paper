@@ -1,5 +1,6 @@
 package dev.servercontent.weathering;
 
+import org.bukkit.Chunk;
 import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.World;
@@ -11,6 +12,10 @@ import java.util.Set;
 /**
  * 有界洪泛可达性（密闭检测核心，对应原版 Reachability）。从某点向四周空气/可替换/植物格洪泛；
  * 若能逃出 radius 包围盒或上方直达天空 → 可达（露天/开口）；否则被实心墙困住 → 密闭。
+ *
+ * 性能关键：所有方块读取走 isChunkLoaded+getChunkAt+chunk.getBlock，绝不触发 syncLoad
+ * （world.getBlockAt 在未加载区块会同步加载，洪泛跨进未加载邻区块会卡死主线程 10-25s）。
+ * 未加载区块一律视为墙。
  */
 public final class FloodReachability {
 	private static final int[][] DIRS = {
@@ -45,12 +50,16 @@ public final class FloodReachability {
 		return false; // 困住 → 密闭
 	}
 
-	/** 上方整列空气到世界顶 → 露天。 */
+	/** 上方整列空气到世界顶 → 露天。未加载区块视为非露天。 */
 	private static boolean openToSky(World world, Location pos) {
-		int x = pos.getBlockX();
-		int z = pos.getBlockZ();
+		Chunk c = loadedChunk(world, pos.getBlockX(), pos.getBlockZ());
+		if (c == null) {
+			return false;
+		}
+		int x = pos.getBlockX() & 15;
+		int z = pos.getBlockZ() & 15;
 		for (int y = pos.getBlockY() + 1; y <= world.getMaxHeight(); y++) {
-			if (!world.getBlockAt(x, y, z).getType().isAir()) {
+			if (!c.getBlock(x, y, z).getType().isAir()) {
 				return false;
 			}
 		}
@@ -58,8 +67,19 @@ public final class FloodReachability {
 	}
 
 	private static boolean isPassable(World world, Location pos) {
-		Material m = world.getBlockAt(pos).getType();
+		Chunk c = loadedChunk(world, pos.getBlockX(), pos.getBlockZ());
+		if (c == null) {
+			return false; // 未加载 = 墙，绝不 syncLoad
+		}
+		Material m = c.getBlock(pos.getBlockX() & 15, pos.getBlockY(), pos.getBlockZ() & 15).getType();
 		return m.isAir() || PlantCategories.plantCategory(m) != null;
+	}
+
+	/** 已加载则取 chunk，未加载返回 null（不触发加载）。 */
+	static Chunk loadedChunk(World world, int x, int z) {
+		int cx = x >> 4;
+		int cz = z >> 4;
+		return world.isChunkLoaded(cx, cz) ? world.getChunkAt(cx, cz) : null;
 	}
 
 	private static Location intLoc(Location l) {

@@ -865,11 +865,12 @@ enclosedSpace:
   humidityBonus: 0.0
   # 天然洞穴默认不生长地衣/蘑菇（跳过暗湿图案）；true 才在暗密闭空间长 cave_vines/glow_lichen/mushroom
   growCaves: false
-  # 密闭空间气候（深度梯度 + 时间演化）：每区块持久追踪温度/湿度，随时间向平衡值演化
+  # 16³ 温湿度场（深度梯度 + 3D 扩散演化）：每区块 24 个 16³ 子区块，各持温度/湿度
   climate:
     coolingPerBlock: 0.004    # 每格深度温度下降（更深更冷）
     depthWetPerBlock: 0.002   # 每格深度湿度上升（更深更湿）
-    evolutionRate: 1.0        # 每游戏天演化速率（1.0 ≈ 一天内基本到位）
+    evolutionRate: 6.0        # 每游戏天演化速率（向平衡收敛的速度）
+    diffusionRate: 0.05       # 每 pass 与 3D 邻居的扩散率（热/湿在子区块间流动）
   patterns:
     brightDry:
       minLight: 7

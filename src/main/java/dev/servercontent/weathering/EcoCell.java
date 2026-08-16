@@ -15,8 +15,6 @@ public final class EcoCell {
 	private static final NamespacedKey HEAT = new NamespacedKey("weathering", "heat");
 	private static final NamespacedKey SINCE = new NamespacedKey("weathering", "since");
 	private static final NamespacedKey LAST_PASS = new NamespacedKey("weathering", "last_pass");
-	private static final NamespacedKey ENCL_TEMP = new NamespacedKey("weathering", "encl_temp");
-	private static final NamespacedKey ENCL_HUM = new NamespacedKey("weathering", "encl_hum");
 
 	public String state = "grassland";
 	public double transitionProgress = 0.0;
@@ -24,8 +22,6 @@ public final class EcoCell {
 	public double humidityEnergy = 0.0;
 	public double moistureStress = 0.0;
 	public double protectionHeat = 0.0;
-	public double enclosedTemp = 0.0;
-	public double enclosedHumidity = 0.0;
 	public long since;
 	public long lastPassTick;
 
@@ -38,8 +34,6 @@ public final class EcoCell {
 		cell.humidityEnergy = c.getOrDefault(HUMIDITY, PersistentDataType.DOUBLE, 0.0);
 		cell.moistureStress = c.getOrDefault(STRESS, PersistentDataType.DOUBLE, 0.0);
 		cell.protectionHeat = c.getOrDefault(HEAT, PersistentDataType.DOUBLE, 0.0);
-		cell.enclosedTemp = c.getOrDefault(ENCL_TEMP, PersistentDataType.DOUBLE, 0.0);
-		cell.enclosedHumidity = c.getOrDefault(ENCL_HUM, PersistentDataType.DOUBLE, 0.0);
 		cell.since = c.getOrDefault(SINCE, PersistentDataType.LONG, 0L);
 		cell.lastPassTick = c.getOrDefault(LAST_PASS, PersistentDataType.LONG, 0L);
 		return cell;
@@ -53,8 +47,6 @@ public final class EcoCell {
 		c.set(HUMIDITY, PersistentDataType.DOUBLE, humidityEnergy);
 		c.set(STRESS, PersistentDataType.DOUBLE, moistureStress);
 		c.set(HEAT, PersistentDataType.DOUBLE, protectionHeat);
-		c.set(ENCL_TEMP, PersistentDataType.DOUBLE, enclosedTemp);
-		c.set(ENCL_HUM, PersistentDataType.DOUBLE, enclosedHumidity);
 		c.set(SINCE, PersistentDataType.LONG, since);
 		c.set(LAST_PASS, PersistentDataType.LONG, lastPassTick);
 	}
