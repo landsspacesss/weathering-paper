@@ -606,9 +606,9 @@ public final class WeatheringPlugin extends JavaPlugin {
 					int z = Integer.parseInt(args[2]);
 					World w = getServer().getWorlds().get(0);
 					w.getChunkAt(x >> 4, z >> 4); // 加载区块
-					// seed 128 → 树高7 树冠半径3（大树）；固定 surfaceY=64，TreeDemo 自清空+建平台
-					TreeDemo.placeStages(w, x, z, 7, 6, 128L, 64);
-					sender.sendMessage("树 CA 演示已摆放于 " + x + "," + z + "（6 棵，从幼苗到成树，平台 Y64）");
+					// 橡树 6 个生长阶段；固定 surfaceY=64，TreeDemo 自清空+建平台
+					TreeDemo.placeStages(w, x, z, 7, 6, TreeSpec.OAK, 128L, 64);
+					sender.sendMessage("橡树生长阶段已摆放于 " + x + "," + z + "（6 棵，从幼苗到成树，平台 Y64）");
 				} catch (NumberFormatException e) {
 					sender.sendMessage("坐标需为整数");
 				}
@@ -624,9 +624,31 @@ public final class WeatheringPlugin extends JavaPlugin {
 					int z = Integer.parseInt(args[2]);
 					World w = getServer().getWorlds().get(0);
 					w.getChunkAt(x >> 4, z >> 4);
-					// 6 棵不同 seed → 不同树高/树冠/形态，3×2 方形排列
-					TreeDemo.placeDifferent(w, x, z, new long[]{0, 1, 2, 128, 129, 130}, 64);
-					sender.sendMessage("6 棵不同树已摆放于 " + x + "," + z + "（3×2 方形，平台 Y64）");
+					// 每树种一棵成熟树 → 展示多树种形态差异
+					TreeDemo.placeAllSpecies(w, x, z, 10, new TreeSpec[]{TreeSpec.OAK, TreeSpec.BIRCH, TreeSpec.SPRUCE, TreeSpec.PINE, TreeSpec.ACACIA}, 64);
+					sender.sendMessage("5 种树已摆放于 " + x + "," + z + "（橡/桦/云杉/松/金合欢，平台 Y64）");
+				} catch (NumberFormatException e) {
+					sender.sendMessage("坐标需为整数");
+				}
+				return true;
+			}
+			case "treekind" -> {
+				if (args.length < 4) {
+					sender.sendMessage("用法: /weathering treekind <x> <z> <species>");
+					return true;
+				}
+				TreeSpec spec = TreeSpec.byId(args[3]);
+				if (spec == null) {
+					sender.sendMessage("未知树种: " + args[3] + "（可用: oak/birch/spruce/pine/acacia）");
+					return true;
+				}
+				try {
+					int x = Integer.parseInt(args[1]);
+					int z = Integer.parseInt(args[2]);
+					World w = getServer().getWorlds().get(0);
+					w.getChunkAt(x >> 4, z >> 4);
+					TreeDemo.placeTree(w, x, 64, z, spec, 128L, spec.maxHeight());
+					sender.sendMessage(spec.id() + " 树已摆放于 " + x + "," + z + "（平台 Y64）");
 				} catch (NumberFormatException e) {
 					sender.sendMessage("坐标需为整数");
 				}
@@ -686,7 +708,7 @@ public final class WeatheringPlugin extends JavaPlugin {
 	@Override
 	public List<String> onTabComplete(org.bukkit.command.CommandSender sender, org.bukkit.command.Command command, String alias, String[] args) {
 		if (args.length == 1) {
-			return java.util.List.of("rate", "status", "reload", "spread", "buildtest", "catchuptest", "treedemo", "trees").stream()
+			return java.util.List.of("rate", "status", "reload", "spread", "buildtest", "catchuptest", "treedemo", "trees", "treekind").stream()
 				.filter(s -> s.startsWith(args[0].toLowerCase())).toList();
 		}
 		return java.util.List.of();

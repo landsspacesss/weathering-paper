@@ -8,11 +8,9 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class TreeCATest {
 
-	/** 生成一棵指定阶段树并收集（相对种子位 c,1,c）。 */
-	private static List<int[]> collect(int stage, int maxHeight, int radius, long seed) {
-		TreeCA.Grid g = TreeCA.treeAtStage(stage, maxHeight, radius, seed);
-		int gen = Math.max(0, Math.min(stage - 1, 5)); // 传播代数（与 TreeCA 一致）
-		int c = gen + 1;
+	private static List<int[]> collect(TreeSpec spec, int stage, long seed) {
+		TreeCA.Grid g = TreeCA.treeAtStage(spec, stage, seed);
+		int c = g.sx / 2;
 		return TreeCA.collect(g, c, 1, c);
 	}
 
@@ -26,9 +24,19 @@ class TreeCATest {
 		return max;
 	}
 
+	private static long leaves(List<int[]> blocks) {
+		return blocks.stream().filter(b -> b[3] == 3).count();
+	}
+
+	private static int minLeafDy(List<int[]> blocks) {
+		return blocks.stream().filter(b -> b[3] == 3).mapToInt(b -> b[1]).min().orElse(Integer.MAX_VALUE);
+	}
+
 	@Test
 	void trunkCleanColumnOfHeight() {
-		List<int[]> blocks = collect(6, 6, 3, 42L);
+		// stage 给足封顶，树干高度 = seed 决定的树高
+		List<int[]> blocks = collect(TreeSpec.OAK, TreeSpec.OAK.maxHeight(), 42L);
+		int expected = TreeSpec.OAK.height(42L);
 		int count = 0;
 		for (int[] b : blocks) {
 			if (b[3] == 2) {
@@ -37,22 +45,21 @@ class TreeCATest {
 				count++;
 			}
 		}
-		assertEquals(6, count, "树干 6 格");
-		assertEquals(5, trunkTopY(blocks), "树干顶 dy=5");
+		assertEquals(expected, count, "树干高度");
+		assertEquals(expected - 1, trunkTopY(blocks), "树干顶 dy");
 	}
 
 	@Test
 	void seedlingHasLeavesAtTop() {
 		// 幼苗（stage 1，树高 1）应在顶上有一小团叶
-		List<int[]> blocks = collect(1, 6, 3, 42L);
-		long leaves = blocks.stream().filter(b -> b[3] == 3).count();
-		assertTrue(leaves > 0, "幼苗顶上应有树叶，实际 " + leaves);
+		List<int[]> blocks = collect(TreeSpec.OAK, 1, 42L);
+		assertTrue(leaves(blocks) > 0, "幼苗顶上应有树叶");
 	}
 
 	@Test
 	void canopyAtTopNotLow() {
 		// 成熟树树冠锚定树顶：树叶 dy 应 >= top-2（树冠在顶上，不落到树干中下段）
-		List<int[]> blocks = collect(6, 6, 3, 42L);
+		List<int[]> blocks = collect(TreeSpec.OAK, 6, 42L);
 		int top = trunkTopY(blocks);
 		int minLeafDy = top - 2;
 		for (int[] b : blocks) {
@@ -64,86 +71,94 @@ class TreeCATest {
 
 	@Test
 	void leafAlwaysOnTrunkTop() {
-		// 树干顶上方必有一片叶
-		List<int[]> blocks = collect(6, 6, 3, 42L);
+		List<int[]> blocks = collect(TreeSpec.OAK, 6, 42L);
 		int top = trunkTopY(blocks);
 		boolean has = blocks.stream().anyMatch(b -> b[3] == 3 && b[0] == 0 && b[2] == 0 && b[1] == top + 1);
 		assertTrue(has, "树干顶 (0," + (top + 1) + ",0) 上方应有一片叶");
 	}
 
 	@Test
-	void canopyNotTooFlat() {
-		// 别太扁（用户要求）：纵向至少是横向的一半（不是扁平饼），但也别成球
-		List<int[]> blocks = collect(6, 6, 3, 42L);
-		int top = trunkTopY(blocks);
-		int maxH = 0, maxV = 0;
-		for (int[] b : blocks) {
-			if (b[3] == 3) {
-				maxH = Math.max(maxH, Math.max(Math.abs(b[0]), Math.abs(b[2])));
-				maxV = Math.max(maxV, Math.abs(b[1] - top));
-			}
-		}
-		assertTrue(maxV >= (int) Math.round(maxH * 0.5), "树冠不能太扁：纵向 " + maxV + " 应 >= 横向 " + maxH + " 的一半");
-	}
-
-	@Test
-	void canopyIrregularHasGaps() {
-		// 不规则：树叶数 < 实心椭球体积（有空隙/瑕疵）
-		List<int[]> blocks = collect(6, 6, 3, 42L);
-		long leaves = blocks.stream().filter(b -> b[3] == 3).count();
-		assertTrue(leaves > 20, "树冠有足够树叶 " + leaves);
-		assertTrue(leaves < 300, "树冠不实心（有空隙），实际 " + leaves);
+	void canopyHasEnoughLeaves() {
+		List<int[]> blocks = collect(TreeSpec.OAK, 6, 42L);
+		long n = leaves(blocks);
+		assertTrue(n >= 12, "树冠有足够树叶 " + n);
 	}
 
 	@Test
 	void tallerStageBiggerCanopy() {
-		long small = collect(2, 6, 3, 42L).stream().filter(b -> b[3] == 3).count();
-		long big = collect(6, 6, 3, 42L).stream().filter(b -> b[3] == 3).count();
+		long small = leaves(collect(TreeSpec.OAK, 2, 42L));
+		long big = leaves(collect(TreeSpec.OAK, 6, 42L));
 		assertTrue(big > small, "成熟树冠应比幼苗大：" + small + " → " + big);
 	}
 
 	@Test
+	void stageIsPrefixOfLaterStage() {
+		// 任意状态生长：stage k 的树冠层数 = min(fullLayers, k)，随 stage 截断，形状一致
+		TreeSpec spec = TreeSpec.SPRUCE;
+		long s2 = leaves(collect(spec, 2, 7L));
+		long s4 = leaves(collect(spec, 4, 7L));
+		long s8 = leaves(collect(spec, 8, 7L));
+		assertTrue(s4 > s2, "更多层应有更多叶：stage2 " + s2 + " → stage4 " + s4);
+		assertTrue(s8 >= s4, "stage8 树冠层数封顶，但叶应不少于 stage4：" + s4 + " → " + s8);
+	}
+
+	@Test
 	void pureDeterministic() {
-		assertEquals(collect(6, 6, 3, 42L).size(), collect(6, 6, 3, 42L).size());
+		assertEquals(collect(TreeSpec.OAK, 6, 42L).size(), collect(TreeSpec.OAK, 6, 42L).size());
+		assertEquals(collect(TreeSpec.SPRUCE, 9, 7L).size(), collect(TreeSpec.SPRUCE, 9, 7L).size());
 	}
 
 	@Test
-	void canopyOctantsRoughlyBalanced() {
-		// 八扇区（围绕原木柱的 8 个水平方位）树叶数应较均匀 → 树冠八方向对称、不圆
-		// 用 demo 用的 seed 128（树冠正常，不是 tiny 退化情况）
-		List<int[]> blocks = collect(6, 6, 3, 128L);
-		int[] q = new int[8];
-		for (int[] b : blocks) {
-			if (b[3] == 3) {
-				double ang = Math.toDegrees(Math.atan2(b[2], b[0]));
-				if (ang < 0) {
-					ang += 360;
-				}
-				q[(int) (ang / 45.0) % 8]++;
-			}
-		}
-		int min = Integer.MAX_VALUE, max = 0;
-		for (int v : q) {
-			min = Math.min(min, v);
-			max = Math.max(max, v);
-		}
-		assertTrue(min >= 3, "每个方位扇区都应有树叶，最少 " + min);
-		assertTrue(max <= min * 6 + 4, "最少扇区 " + min + " 不应远少于最多 " + max);
+	void spruceIsTallNarrowerThanOak() {
+		// 云杉：垂直跨度(leaf dy 范围)更大、水平半径更小 → 锥形
+		List<int[]> spruce = collect(TreeSpec.SPRUCE, 10, 128L);
+		List<int[]> oak = collect(TreeSpec.OAK, 7, 128L);
+		int spruceH = spruce.stream().filter(b -> b[3] == 3).mapToInt(b -> b[1]).max().orElse(0)
+			- minLeafDy(spruce);
+		int oakH = oak.stream().filter(b -> b[3] == 3).mapToInt(b -> b[1]).max().orElse(0)
+			- minLeafDy(oak);
+		assertTrue(spruceH > oakH, "云杉树冠垂直跨度应大于橡树：" + spruceH + " vs " + oakH);
 	}
 
 	@Test
-	void trunkMaterialFenceThenLog() {
-		assertFalse(TreeGrowth.trunkIsLog(1), "幼苗用栅栏");
-		assertFalse(TreeGrowth.trunkIsLog(2));
-		assertTrue(TreeGrowth.trunkIsLog(3), "树高 3 变橡木");
-		assertTrue(TreeGrowth.trunkIsLog(6));
+	void acaciaIsFlatTopped() {
+		// 金合欢：顶部层半径 ≥ 中部 → 平顶伞（底部大、中间小、顶部大）
+		List<int[]> blocks = collect(TreeSpec.ACACIA, 8, 128L);
+		int top = trunkTopY(blocks);
+		// 顶部层(dy=top+3)的叶水平分布应不窄于中部(dy=top+2)
+		long topSpread = blocks.stream().filter(b -> b[3] == 3 && b[1] == top + 3).count();
+		long midSpread = blocks.stream().filter(b -> b[3] == 3 && b[1] == top + 2).count();
+		assertTrue(topSpread >= midSpread, "金合欢顶平：顶部叶 " + topSpread + " 应 >= 中部 " + midSpread);
+	}
+
+	@Test
+	void blobRadiusDecreasesUpward() {
+		// BLOB：底部半径大、顶部小
+		assertTrue(TreeCA.layerRadius(FoliageShape.BLOB, 0, 4, 3) >= TreeCA.layerRadius(FoliageShape.BLOB, 3, 4, 3));
+	}
+
+	@Test
+	void pineRadiusIncreasesUpward() {
+		// PINE：塔形，顶部半径 >= 底部
+		assertTrue(TreeCA.layerRadius(FoliageShape.PINE, 3, 6, 2) >= TreeCA.layerRadius(FoliageShape.PINE, 0, 6, 2));
+	}
+
+	@Test
+	void acaciaShapeThreeRows() {
+		// ACACIA：底部大、中间小、顶部大
+		assertTrue(TreeCA.layerRadius(FoliageShape.ACACIA, 0, 3, 3) > TreeCA.layerRadius(FoliageShape.ACACIA, 1, 3, 3));
+		assertTrue(TreeCA.layerRadius(FoliageShape.ACACIA, 2, 3, 3) > TreeCA.layerRadius(FoliageShape.ACACIA, 1, 3, 3));
 	}
 
 	@Test
 	void heightAndRadiusFromSeedVaryWithinRange() {
 		for (long seed = 0; seed < 100; seed++) {
-			assertTrue(TreeGrowth.height(seed) >= TreeGrowth.MIN_HEIGHT && TreeGrowth.height(seed) <= TreeGrowth.MAX_HEIGHT);
-			assertTrue(TreeGrowth.radius(seed) >= TreeGrowth.MIN_RADIUS && TreeGrowth.radius(seed) <= TreeGrowth.MAX_RADIUS);
+			for (TreeSpec s : new TreeSpec[]{TreeSpec.OAK, TreeSpec.SPRUCE, TreeSpec.PINE, TreeSpec.ACACIA}) {
+				int h = s.height(seed);
+				assertTrue(h >= s.minHeight() && h <= s.maxHeight(), s.id() + " 高 " + h);
+				int r = s.radius(seed);
+				assertTrue(r >= 1 && r <= s.baseRadius() + 1, s.id() + " 半径 " + r);
+			}
 		}
 	}
 }

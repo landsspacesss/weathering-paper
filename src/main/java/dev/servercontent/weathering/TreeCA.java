@@ -2,36 +2,25 @@ package dev.servercontent.weathering;
 
 import java.util.ArrayDeque;
 import java.util.ArrayList;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Random;
-import java.util.Set;
 
 /**
- * 树的元胞自动机（橡树）。树冠用<b>纯扩散/传播模型</b>：
- * 第一片叶长在树干顶上 → 每次生长，把概率应用到当前所有叶子的<b>面相邻</b>格 →
- * 继续往外扩散。竖直传播概率比水平略低 → 树冠自然更宽、略扁、不规则（形态由概率涌现，无预定义形状）。
+ * 树生成引擎（层放置 + 层内扩散）。借鉴 MC 原版 {@code foliageplacers} 的层模型：
+ * 树冠 = 一叠水平层，每层一个目标半径（由 {@link FoliageShape} 状态机决定）→ 形状可控（blob/锥/塔/平顶）。
+ * 但每层不是确定性圆环，而是<b>从中心扩散</b>铺叶（H_PROB 稀疏）→ 保留随机不规则。
+ * 每种树 = 一张 {@link TreeSpec} 表，引擎不重写。
  *
- * 生长阶段=传播代数：stage=1 长 1 圈（幼苗小冠），stage=N 长 N 圈（成树大冠）。
+ * 生长 = 追加层：{@code treeAtStage(spec, stage, seed)} 生成到指定 stage，stage 只截断到前几层，
+ * 同一棵树不同 stage 形状一致（支持从任意状态继续生长）。
  */
 public final class TreeCA {
 	public static final int AIR = 0;
 	public static final int TRUNK = 2;
 	public static final int LEAF = 3;
 
-	private static final int[][] DIRS = {
-		{1, 0, 0}, {-1, 0, 0}, {0, 1, 0}, {0, -1, 0}, {0, 0, 1}, {0, 0, -1}};
-
-	/** 水平传播概率（自然扩散区间 → 树冠不规则、不同 seed 树形不同）。 */
-	private static final double H_PROB = 0.70;
-	/** 竖直传播概率（低于水平 → 树冠更宽、略扁）。 */
-	private static final double V_PROB = 0.50;
-	/** 最小树叶数（扩散太稀疏时兜底，防退化只剩 1 叶）。 */
-	private static final int MIN_LEAVES = 6;
-	/** 叶最少扇区的概率加成（提高，更均匀、更不圆）。 */
-	private static final double OCTANT_BOOST = 1.9;
-	/** 空扇区（0 叶）的加成（更高，保证从相邻叶子进入、不出现整片空缺）。 */
-	private static final double EMPTY_BOOST = 2.8;
+	/** 层内水平扩散概率（随机稀疏，制造不规则缺口）。 */
+	private static final double H_PROB = 0.72;
 
 	private TreeCA() {
 	}
@@ -66,152 +55,97 @@ public final class TreeCA {
 		}
 	}
 
-	/** 生成一棵橡树在指定生长阶段（stage=树干高度=树冠传播代数）。seed 决定形态。 */
-	public static Grid treeAtStage(int stage, int maxHeight, int canopyRadius, long seed) {
-		int h = Math.max(1, Math.min(stage, maxHeight));
-		// 传播代数 = stage-1：stage1 只放起点叶，之后每阶段扩散一圈；cap 5 → 树冠长到阶段6
-		int gen = Math.max(0, Math.min(stage - 1, 5));
-		int span = 2 * gen + 3;
-		int height = h + 2 * gen + 3;
+	/** 该树冠层（yo: 0=最底，向顶递增）的目标半径。由 shape 状态机决定整体形状。 */
+	static int layerRadius(FoliageShape shape, int yo, int foliageHeight, int baseRadius) {
+		switch (shape) {
+			case BLOB:
+				// 底部半径大、顶部小 → 圆 blob
+				return Math.max(1, baseRadius - yo / 2);
+			case SPRUCE:
+				// 层叠锥：半径在 [1..base] 间每 2 层 reset，逐层增大 → 一层层塔
+				int cycleMax = Math.min(1 + yo / 2, baseRadius);
+				return (yo % 2 == 0) ? Math.max(1, cycleMax) : Math.max(1, cycleMax - 1);
+			case PINE:
+				// 塔形：半径从 1 缓慢递增到 base
+				return Math.max(1, Math.min(baseRadius, 1 + yo / 2));
+			case ACACIA:
+				// 平顶伞：底部大、中间小、顶部大
+				if (yo == 0) {
+					return baseRadius;
+				}
+				if (yo == 1) {
+					return Math.max(1, baseRadius - 1);
+				}
+				return baseRadius;
+			default:
+				return baseRadius;
+		}
+	}
+
+	/** 该 shape 所有层中可能的最大半径（用于 grid 尺寸）。 */
+	static int maxLayerRadius(FoliageShape shape, int foliageHeight, int baseRadius) {
+		int max = 0;
+		for (int yo = 0; yo < foliageHeight; yo++) {
+			max = Math.max(max, layerRadius(shape, yo, foliageHeight, baseRadius));
+		}
+		return Math.max(1, max);
+	}
+
+	/** 生成一棵树到指定生长阶段（stage=树干高，封顶 spec.maxHeight）。seed 决定每棵形态。 */
+	public static Grid treeAtStage(TreeSpec spec, int stage, long seed) {
+		int h = Math.max(1, Math.min(stage, spec.height(seed)));
+		int baseR = spec.radius(seed);
+		int fullLayers = spec.foliageHeight();
+		// 本 stage 放置的层数：stage1 幼苗只 1 层，成熟到 fullLayers。半径用 fullLayers 算 → 形状随 stage 稳定
+		int layers = Math.max(1, Math.min(fullLayers, stage));
+		int maxR = maxLayerRadius(spec.shape(), fullLayers, baseR);
+		int span = 2 * maxR + 3;
+		int height = h + layers + 3;
 		Grid g = new Grid(span, height, span);
-		int c = gen + 1;
+		int c = maxR + 1;
 		for (int x = 0; x < span; x++) {
 			for (int z = 0; z < span; z++) {
 				g.set(x, 0, z, new Cell(TRUNK, 0)); // 地面占位
 			}
 		}
 		for (int y = 1; y <= h; y++) {
-			g.set(c, y, c, new Cell(TRUNK, y)); // 树干
+			g.set(c, y, c, new Cell(TRUNK, y)); // 树干竖直柱
 		}
-		growCanopy(g, c, h, gen, new Random(seed));
+		for (int yo = 0; yo < layers; yo++) {
+			int layerR = layerRadius(spec.shape(), yo, fullLayers, baseR);
+			spreadLayer(g, c, h + 1 + yo, c, layerR, new Random(seed * 31L + yo));
+		}
 		return g;
 	}
 
-	/** 纯扩散树冠：第一片叶在树干顶上方，每代把概率应用到当前叶子的面相邻格，竖直概率略低。 */
-	private static void growCanopy(Grid g, int c, int h, int generations, Random rng) {
-		Set<Long> added = new HashSet<>();
+	/** 铺一层树冠：从中心扩散到半径 R（圆形约束），H_PROB 稀疏制造不规则。 */
+	private static void spreadLayer(Grid g, int cx, int y, int cz, int R, Random rng) {
 		ArrayDeque<int[]> frontier = new ArrayDeque<>();
-		g.set(c, h + 1, c, new Cell(LEAF, 0)); // 第一片叶（树干顶上方）
-		added.add(pack(c, h + 1, c));
-		frontier.add(new int[]{c, h + 1, c});
-		int[] qcount = new int[8]; // 八扇区叶数（围绕原木柱的 8 个水平方位）
-		qcount[sector(c, c, c)]++;
-		for (int gen = 0; gen < generations; gen++) {
-			// 每代找叶数最少的扇区，本代对其提高概率（平衡八方位，更不圆）
-			int minQ = 0;
-			for (int q = 1; q < 8; q++) {
-				if (qcount[q] < qcount[minQ]) {
-					minQ = q;
-				}
-			}
-			ArrayDeque<int[]> next = new ArrayDeque<>();
-			while (!frontier.isEmpty()) {
-				int[] cur = frontier.poll();
-				for (int[] d : DIRS) {
-					int nx = cur[0] + d[0], ny = cur[1] + d[1], nz = cur[2] + d[2];
-					if (nx < 0 || nx >= g.sx || ny <= 0 || ny >= g.sy || nz < 0 || nz >= g.sz) {
-						continue;
-					}
-					if (added.contains(pack(nx, ny, nz))) {
-						continue;
-					}
-					if (nx == c && nz == c && ny <= h) {
-						continue; // 不覆盖树干
-					}
-					if (ny < h) {
-						continue; // 树冠不往下长（保持在树顶及以上，不累积低位叶）
-					}
-					// 竖直传播概率略低 → 树冠更宽、略扁
-					double p = (d[1] != 0) ? V_PROB : H_PROB;
-					// xz 越接近原木柱概率略低（近柱 0.7x，边缘 1.0x）→ 树冠稍微变方
-					double axisDist = Math.sqrt((nx - c) * (nx - c) + (nz - c) * (nz - c));
-					double edge = Math.min(1.0, axisDist / Math.max(1.0, generations));
-					p *= 0.7 + 0.3 * edge;
-					// 叶最少扇区提高概率 → 树冠八方位更均匀（保持随机但对称）；空扇区更高加成保证进入
-					if (sector(nx, nz, c) == minQ) {
-						p *= (qcount[minQ] == 0) ? EMPTY_BOOST : OCTANT_BOOST;
-					}
-					if (rng.nextDouble() < p) {
-						g.set(nx, ny, nz, new Cell(LEAF, 0));
-						added.add(pack(nx, ny, nz));
-						qcount[sector(nx, nz, c)]++;
-						next.add(new int[]{nx, ny, nz});
-					}
-				}
-			}
-			// 空扇区兜底：保证每个空扇区被从相邻叶子种入一片叶（八方位都被覆盖，强平衡）
-			for (int s = 0; s < 8; s++) {
-				if (qcount[s] > 0) {
+		g.set(cx, y, cz, new Cell(LEAF, 0));
+		frontier.add(new int[]{cx, y, cz});
+		int r2 = R * R;
+		while (!frontier.isEmpty()) {
+			int[] cur = frontier.poll();
+			for (int[] d : new int[][]{{1, 0}, {-1, 0}, {0, 1}, {0, -1}}) {
+				int nx = cur[0] + d[0];
+				int nz = cur[2] + d[1];
+				if (nx < 0 || nx >= g.sx || nz < 0 || nz >= g.sz) {
 					continue;
 				}
-				outer:
-				for (int x = 0; x < g.sx; x++) {
-					for (int y = 0; y < g.sy; y++) {
-						for (int z = 0; z < g.sz; z++) {
-							if (g.at(x, y, z).type() != LEAF) {
-								continue;
-							}
-							for (int[] d : DIRS) {
-								int nx = x + d[0], ny = y + d[1], nz = z + d[2];
-								if (nx < 0 || nx >= g.sx || ny < 0 || ny >= g.sy || nz < 0 || nz >= g.sz) {
-									continue;
-								}
-								if (added.contains(pack(nx, ny, nz))) {
-									continue;
-								}
-								if (nx == c && nz == c && ny <= h) {
-									continue;
-								}
-								if (ny < h) {
-									continue;
-								}
-								if (sector(nx, nz, c) == s) {
-									g.set(nx, ny, nz, new Cell(LEAF, 0));
-									added.add(pack(nx, ny, nz));
-									qcount[s]++;
-									next.add(new int[]{nx, ny, nz});
-									break outer;
-								}
-							}
-						}
-					}
+				int dx = nx - cx;
+				int dz = nz - cz;
+				if (dx * dx + dz * dz > r2) {
+					continue; // 半径约束（圆）
 				}
-			}
-			frontier = next;
-		}
-		// 兜底：扩散太稀疏时保证至少 MIN_LEAVES 片叶（在种子叶周围补最小团，防退化只剩 1 叶）
-		int leaves = 0;
-		for (int x = 0; x < g.sx; x++) {
-			for (int y = 0; y < g.sy; y++) {
-				for (int z = 0; z < g.sz; z++) {
-					if (g.at(x, y, z).type() == LEAF) {
-						leaves++;
-					}
+				if (g.at(nx, y, nz).type() != AIR) {
+					continue;
+				}
+				if (rng.nextDouble() < H_PROB) {
+					g.set(nx, y, nz, new Cell(LEAF, 0));
+					frontier.add(new int[]{nx, y, nz});
 				}
 			}
 		}
-		// 幼苗(stage1, gen=0)保持正好起点 1 叶；非幼苗阶段才兜底防退化
-		if (generations > 0 && leaves < MIN_LEAVES) {
-			for (int[] d : DIRS) {
-				int nx = c + d[0], ny = h + 1 + d[1], nz = c + d[2];
-				if (nx >= 0 && nx < g.sx && ny >= h && ny < g.sy && nz >= 0 && nz < g.sz) {
-					g.set(nx, ny, nz, new Cell(LEAF, 0));
-				}
-			}
-		}
-	}
-
-	/** 围绕原木柱(c,c)把水平面分 8 个扇区（45° 一方位），中心=接触叶子的最高原木的 xz。 */
-	private static int sector(int nx, int nz, int c) {
-		double ang = Math.toDegrees(Math.atan2(nz - c, nx - c));
-		if (ang < 0) {
-			ang += 360;
-		}
-		return (int) (ang / 45.0) % 8;
-	}
-
-	private static long pack(int x, int y, int z) {
-		return (x * 4096L + y) * 4096L + z;
 	}
 
 	public static List<int[]> collect(Grid g, int seedX, int seedY, int seedZ) {
