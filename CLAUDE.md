@@ -37,10 +37,20 @@ cd D:\weathering-paper
 - **`PlantSpread`/`NaturalDecay`/`CoverLayers`/`CropNourishment`/`CactusLifecycle`/`EnclosedSpace`**：植物生态各系统。
 - **`FloodReachability`**：密闭洪泛，**所有方块读取走 isChunkLoaded+getChunkAt（未加载=墙），杜绝 syncLoad**（生产服曾卡 10-25s）。
 
+**生态引擎关键设计（读多个文件才懂）**：
+- **本地品种模型**：`targetPattern` 的类选择器（`flower`/`grass`/`fern`/`vine`/`cactus`）检测本区块+8 邻区块地表已有品种，只扩散本地已有的（种子传播）；具体 ID 也须附近有（`PlantSpread.hasLocalMaterial`）。**所有扩散基于附近区块有该植物，不凭空长**。
+- **密度上限 + 荣枯替换**：`existing >= densityTarget` → 不新增，转 REPLACE（用本地品种替换现有植物，净零）；`NaturalDecay` 过密时腐化（长满→腐化→再长振荡）。
+- **密闭空间 `EnclosedSpace`**：洪泛密闭检测（`FloodReachability`，未加载=墙）+ 光/湿度图案（亮干→草原/亮湿→花海/暗湿→洞穴）+ 种源扩散（只长腔体内已有品种）。默认 `growCaves=false`（天然洞穴不长地衣/蘑菇）。
+- **群系气候兜底 `EcoBiomes`**：显式 biome ID → 气候最近距离（未列群系自动归类）。
+- **配置校验 + 原子回滚**：`validateConfig`，`/reload` 失败回滚到 `lastGoodConfig`（上次校验通过的快照）。
+- **离线补算**：`ChunkLoadEvent` 入队，远离玩家的区块按游戏分钟逐步演化（用 `world.getFullTime()` 时间源）。
+
 ### 树 CA（当前活跃，feat/tree-ca）
 - **`TreeCA`**：树的纯扩散元胞自动机。
 - **`TreeGrowth`**：树参数（seed→树高/树冠半径）+ 材质。
 - **`TreeDemo`**：演示（自清空+固定 Y 建平台+摆树，oak_log 干 + persistent 叶）。
+
+`TreeGrowth` 参数：`height(seed)=5+seed%3`（5-7）、`radius(seed)=2+(seed>>>7)%2`（2-3）、`trunkIsLog(h)=h>=3`。
 
 **TreeCA 算法（核心，很独特）**：
 1. 起点：树干顶上方 **1 片叶**（幼苗 stage1 正好 1 叶）
