@@ -93,13 +93,17 @@ public final class TreeCA {
 		return Math.max(1, max);
 	}
 
-	/** 生成一棵树到指定生长阶段（stage=树干高，封顶 spec.maxHeight）。seed 决定每棵形态。 */
+	/** 生成一棵树到指定生长阶段。seed 决定每棵形态。
+	 *  生长 = 整体缩放（扩散式从小变大）：stage 决定生长系数 grow，树干高、树冠层数、每层半径
+	 *  都按 grow 同步放大 → 幼苗是缩小版小树，连续胀大到成熟，不是一层层叠。 */
 	public static Grid treeAtStage(TreeSpec spec, int stage, long seed) {
-		int h = Math.max(1, Math.min(stage, spec.height(seed)));
+		int maxH = spec.height(seed);
 		int baseR = spec.radius(seed);
 		int fullLayers = spec.foliageHeight();
-		// 本 stage 放置的层数：stage1 幼苗只 1 层，成熟到 fullLayers。半径用 fullLayers 算 → 形状随 stage 稳定
-		int layers = Math.max(1, Math.min(fullLayers, stage));
+		// grow = 0..1，stage 封顶 maxHeight
+		double grow = (double) Math.min(stage, maxH) / maxH;
+		int h = Math.max(1, (int) Math.round(maxH * grow));
+		int layers = Math.max(1, (int) Math.round(fullLayers * grow));
 		int maxR = maxLayerRadius(spec.shape(), fullLayers, baseR);
 		int span = 2 * maxR + 3;
 		int height = h + layers + 3;
@@ -113,12 +117,13 @@ public final class TreeCA {
 		for (int y = 1; y <= h; y++) {
 			g.set(c, y, c, new Cell(TRUNK, y)); // 树干竖直柱
 		}
-		// 树冠从树干顶往下覆盖（MC 式：包住树干上部，树干贯穿树冠，不显高）。
-		// 顶 = 树干顶上方1格(h+1)，底随层数往下延伸。
+		// 树冠从树干顶往下覆盖（MC 式：包住树干上部，树干贯穿树冠）。顶=树干顶上方1格，底随层数往下延伸。
+		// 每层半径也按 grow 缩放 → 树冠整体随生长膨胀。
 		int bottom = Math.max(1, h + 2 - layers);
 		for (int yo = 0; yo < layers; yo++) {
 			int y = bottom + yo;
-			int layerR = layerRadius(spec.shape(), yo, fullLayers, baseR);
+			int targetR = layerRadius(spec.shape(), yo, fullLayers, baseR);
+			int layerR = Math.max(1, (int) Math.round(targetR * grow));
 			spreadLayer(g, c, y, c, layerR, new Random(seed * 31L + yo));
 		}
 		return g;
