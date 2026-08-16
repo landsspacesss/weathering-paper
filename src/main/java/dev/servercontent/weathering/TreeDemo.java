@@ -11,6 +11,26 @@ public final class TreeDemo {
 	private TreeDemo() {
 	}
 
+	/** 摆 6 棵不同 seed 的成熟树，呈 3×2 方形排列，隔 spacing 格，间隔较远。 */
+	public static void placeDifferent(World world, int baseX, int baseZ, long[] seeds, int surfaceY) {
+		int spacing = 12;
+		int cols = 3;
+		int rows = 2;
+		int spanX = (cols - 1) * spacing + 2 * 6;
+		int halfZ = (rows - 1) * spacing / 2 + 6;
+		clearAndPlatform(world, baseX, baseZ, spanX, halfZ, surfaceY, 7, 3);
+		for (int i = 0; i < seeds.length; i++) {
+			int col = i % cols;
+			int row = i / cols;
+			int wx = baseX - spanX / 2 + col * spacing;
+			int wz = baseZ - halfZ + row * spacing;
+			long seed = seeds[i];
+			int h = TreeGrowth.height(seed);
+			int r = TreeGrowth.radius(seed);
+			placeTree(world, wx, surfaceY, wz, TreeCA.treeAtStage(h, h, r, seed), r);
+		}
+	}
+
 	/** 在 (baseX, baseZ) 起，每 spacing 格一棵，摆 stages 棵不同生长阶段的树。
 	 *  自动清空区域 + 在 surfaceY 建平台，树全部摆在 surfaceY 上。 */
 	public static void placeStages(World world, int baseX, int baseZ, int spacing, int stages, long seed, int surfaceY) {

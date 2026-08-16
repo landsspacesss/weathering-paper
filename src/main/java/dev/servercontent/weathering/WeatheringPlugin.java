@@ -614,6 +614,24 @@ public final class WeatheringPlugin extends JavaPlugin {
 				}
 				return true;
 			}
+			case "trees" -> {
+				if (args.length < 3) {
+					sender.sendMessage("用法: /weathering trees <x> <z>");
+					return true;
+				}
+				try {
+					int x = Integer.parseInt(args[1]);
+					int z = Integer.parseInt(args[2]);
+					World w = getServer().getWorlds().get(0);
+					w.getChunkAt(x >> 4, z >> 4);
+					// 6 棵不同 seed → 不同树高/树冠/形态，3×2 方形排列
+					TreeDemo.placeDifferent(w, x, z, new long[]{0, 1, 2, 128, 129, 130}, 64);
+					sender.sendMessage("6 棵不同树已摆放于 " + x + "," + z + "（3×2 方形，平台 Y64）");
+				} catch (NumberFormatException e) {
+					sender.sendMessage("坐标需为整数");
+				}
+				return true;
+			}
 			case "spread", "buildtest" -> {
 				if (args.length < 3) {
 					sender.sendMessage("用法: /weathering " + args[0] + " <x> <z>");
@@ -668,7 +686,7 @@ public final class WeatheringPlugin extends JavaPlugin {
 	@Override
 	public List<String> onTabComplete(org.bukkit.command.CommandSender sender, org.bukkit.command.Command command, String alias, String[] args) {
 		if (args.length == 1) {
-			return java.util.List.of("rate", "status", "reload", "spread", "buildtest", "catchuptest", "treedemo").stream()
+			return java.util.List.of("rate", "status", "reload", "spread", "buildtest", "catchuptest", "treedemo", "trees").stream()
 				.filter(s -> s.startsWith(args[0].toLowerCase())).toList();
 		}
 		return java.util.List.of();
