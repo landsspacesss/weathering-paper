@@ -17,7 +17,8 @@ import java.util.Set;
 
 /** 密闭空间（温室/洞穴/地下室）生态：密闭检测（洪泛）+ 光/湿度 → 图案匹配 → 种源扩散生长。 */
 public final class EnclosedSpace {
-	private static final int SCAN_DEPTH = 64;
+	private static final int SCAN_DEPTH = 32;         // 从地表向下最多扫 32 格（防深洞无限下扫）
+	private static final int MAX_SCAN_NODES = 1500;   // 单次种源/洪泛最多扫 1500 格
 	private static final int SEED_RADIUS = 4;
 	private static final int SEED_HEIGHT = 24;
 	private static final int[][] DIRS = {
@@ -122,8 +123,10 @@ public final class EnclosedSpace {
 		int minZ = floor.getBlockZ() - SEED_RADIUS, maxZ = floor.getBlockZ() + SEED_RADIUS;
 		int minY = floor.getBlockY();
 		int maxY = Math.min(floor.getBlockY() + SEED_HEIGHT, world.getMaxHeight());
-		while (!queue.isEmpty()) {
+		int nodes = 0;
+		while (!queue.isEmpty() && nodes < MAX_SCAN_NODES) {
 			Location cur = queue.poll();
+			nodes++;
 			for (int[] d : DIRS) {
 				int nx = cur.getBlockX() + d[0];
 				int ny = cur.getBlockY() + d[1];
@@ -135,7 +138,11 @@ public final class EnclosedSpace {
 				if (!visited.add(next)) {
 					continue;
 				}
-				Material m = world.getBlockAt(nx, ny, nz).getType();
+				org.bukkit.Chunk c = FloodReachability.loadedChunk(world, nx, nz);
+				if (c == null) {
+					continue; // 未加载 = 墙，不跨区块 syncLoad
+				}
+				Material m = c.getBlock(nx & 15, ny, nz & 15).getType();
 				if (PlantCategories.plantCategory(m) != null) {
 					present.add(m);
 				}
@@ -209,7 +216,13 @@ public final class EnclosedSpace {
 				return null; // 出腔体（到洞顶/岩层）
 			}
 			for (int[] d : DIRS) {
-				if (world.getBlockAt(floor.getBlockX() + d[0], y + d[1], floor.getBlockZ() + d[2]).getType().isSolid()) {
+				int nx = floor.getBlockX() + d[0];
+				int nz = floor.getBlockZ() + d[2];
+				org.bukkit.Chunk c = FloodReachability.loadedChunk(world, nx, nz);
+				if (c == null) {
+					continue;
+				}
+				if (c.getBlock(nx & 15, y + d[1], nz & 15).getType().isSolid()) {
 					return new Location(world, floor.getBlockX(), y, floor.getBlockZ());
 				}
 			}
