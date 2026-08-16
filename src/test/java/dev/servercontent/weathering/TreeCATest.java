@@ -57,16 +57,14 @@ class TreeCATest {
 	}
 
 	@Test
-	void canopyAtTopNotLow() {
-		// 成熟树树冠锚定树顶：树叶 dy 应 >= top-2（树冠在顶上，不落到树干中下段）
-		List<int[]> blocks = collect(TreeSpec.OAK, 6, 42L);
+	void trunkPenetratesCanopy() {
+		// 树冠从树干顶往下覆盖、包住树干上部 → 树干贯穿树冠、不显高
+		List<int[]> blocks = collect(TreeSpec.OAK, TreeSpec.OAK.maxHeight(), 42L);
 		int top = trunkTopY(blocks);
-		int minLeafDy = top - 2;
-		for (int[] b : blocks) {
-			if (b[3] == 3) {
-				assertTrue(b[1] >= minLeafDy, "树叶 dy=" + b[1] + " 应 >= " + minLeafDy + "（树冠在树顶附近）");
-			}
-		}
+		int maxLeafDy = blocks.stream().filter(b -> b[3] == 3).mapToInt(b -> b[1]).max().orElse(0);
+		boolean belowTop = blocks.stream().anyMatch(b -> b[3] == 3 && b[1] < top);
+		assertTrue(maxLeafDy <= top + 1, "树冠最高叶不应高出树干顶太多：" + maxLeafDy + " vs 树干顶 " + top);
+		assertTrue(belowTop, "树冠应往下覆盖树干（树干贯穿树冠），但所有叶都在树干顶上方");
 	}
 
 	@Test
@@ -123,11 +121,11 @@ class TreeCATest {
 	@Test
 	void acaciaIsFlatTopped() {
 		// 金合欢：顶部层半径 ≥ 中部 → 平顶伞（底部大、中间小、顶部大）
-		List<int[]> blocks = collect(TreeSpec.ACACIA, 8, 128L);
+		List<int[]> blocks = collect(TreeSpec.ACACIA, TreeSpec.ACACIA.maxHeight(), 128L);
 		int top = trunkTopY(blocks);
-		// 顶部层(dy=top+3)的叶水平分布应不窄于中部(dy=top+2)
-		long topSpread = blocks.stream().filter(b -> b[3] == 3 && b[1] == top + 3).count();
-		long midSpread = blocks.stream().filter(b -> b[3] == 3 && b[1] == top + 2).count();
+		// 金合欢 foliageHeight=3，顶部层 dy=top+1（大半径）、中部 dy=top（小半径）
+		long topSpread = blocks.stream().filter(b -> b[3] == 3 && b[1] == top + 1).count();
+		long midSpread = blocks.stream().filter(b -> b[3] == 3 && b[1] == top).count();
 		assertTrue(topSpread >= midSpread, "金合欢顶平：顶部叶 " + topSpread + " 应 >= 中部 " + midSpread);
 	}
 
@@ -138,9 +136,15 @@ class TreeCATest {
 	}
 
 	@Test
-	void pineRadiusIncreasesUpward() {
-		// PINE：塔形，顶部半径 >= 底部
-		assertTrue(TreeCA.layerRadius(FoliageShape.PINE, 3, 6, 2) >= TreeCA.layerRadius(FoliageShape.PINE, 0, 6, 2));
+	void pineRadiusDecreasesUpward() {
+		// PINE：塔形下宽上尖，底部半径 >= 顶部
+		assertTrue(TreeCA.layerRadius(FoliageShape.PINE, 0, 6, 2) >= TreeCA.layerRadius(FoliageShape.PINE, 3, 6, 2));
+	}
+
+	@Test
+	void spruceRadiusDecreasesUpward() {
+		// SPRUCE：层叠锥下宽上尖，底部半径 > 顶部
+		assertTrue(TreeCA.layerRadius(FoliageShape.SPRUCE, 0, 7, 2) >= TreeCA.layerRadius(FoliageShape.SPRUCE, 6, 7, 2));
 	}
 
 	@Test

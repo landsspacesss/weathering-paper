@@ -654,6 +654,59 @@ public final class WeatheringPlugin extends JavaPlugin {
 				}
 				return true;
 			}
+			case "treelayers" -> {
+				if (args.length < 3) {
+					sender.sendMessage("用法: /weathering treelayers <x> <z> [species]（默认 spruce）");
+					return true;
+				}
+				TreeSpec spec = args.length > 3 ? TreeSpec.byId(args[3]) : TreeSpec.SPRUCE;
+				if (spec == null) {
+					sender.sendMessage("未知树种: " + args[3] + "（可用: oak/birch/spruce/pine/acacia）");
+					return true;
+				}
+				try {
+					int x = Integer.parseInt(args[1]);
+					int z = Integer.parseInt(args[2]);
+					World w = getServer().getWorlds().get(0);
+					w.getChunkAt(x >> 4, z >> 4);
+					TreeDemo.placeLayers(w, x, z, 6, spec, 128L, 64);
+					sender.sendMessage(spec.id() + " 逐层摊开已摆放于 " + x + "," + z + "（每层一个圆盘，从下到上排成一排，平台 Y64）");
+				} catch (NumberFormatException e) {
+					sender.sendMessage("坐标需为整数");
+				}
+				return true;
+			}
+			case "treegrow" -> {
+				if (args.length < 3) {
+					sender.sendMessage("用法: /weathering treegrow <x> <z> [species]（默认 oak，每 2 秒长一层）");
+					return true;
+				}
+				TreeSpec spec = args.length > 3 ? TreeSpec.byId(args[3]) : TreeSpec.OAK;
+				if (spec == null) {
+					sender.sendMessage("未知树种: " + args[3]);
+					return true;
+				}
+				try {
+					int x = Integer.parseInt(args[1]);
+					int z = Integer.parseInt(args[2]);
+					World w = getServer().getWorlds().get(0);
+					w.getChunkAt(x >> 4, z >> 4);
+					w.getBlockAt(x, 64, z).setType(Material.DIRT); // 支撑
+					TreeSim sim = new TreeSim(w, x, z, spec, 128L, 64);
+					sender.sendMessage(spec.id() + " 树开始从小生长于 " + x + "," + z + "（每 2 秒长一层）");
+					final org.bukkit.scheduler.BukkitTask[] task = new org.bukkit.scheduler.BukkitTask[1];
+					task[0] = getServer().getScheduler().runTaskTimer(this, () -> {
+						sim.growTo(sim.stage() + 1);
+						if (sim.stage() >= spec.maxHeight()) {
+							sender.sendMessage(spec.id() + " 树已长成");
+							task[0].cancel();
+						}
+					}, 0L, 40L);
+				} catch (NumberFormatException e) {
+					sender.sendMessage("坐标需为整数");
+				}
+				return true;
+			}
 			case "spread", "buildtest" -> {
 				if (args.length < 3) {
 					sender.sendMessage("用法: /weathering " + args[0] + " <x> <z>");
@@ -708,7 +761,7 @@ public final class WeatheringPlugin extends JavaPlugin {
 	@Override
 	public List<String> onTabComplete(org.bukkit.command.CommandSender sender, org.bukkit.command.Command command, String alias, String[] args) {
 		if (args.length == 1) {
-			return java.util.List.of("rate", "status", "reload", "spread", "buildtest", "catchuptest", "treedemo", "trees", "treekind").stream()
+			return java.util.List.of("rate", "status", "reload", "spread", "buildtest", "catchuptest", "treedemo", "trees", "treekind", "treelayers").stream()
 				.filter(s -> s.startsWith(args[0].toLowerCase())).toList();
 		}
 		return java.util.List.of();

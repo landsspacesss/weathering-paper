@@ -57,17 +57,19 @@ public final class TreeCA {
 
 	/** 该树冠层（yo: 0=最底，向顶递增）的目标半径。由 shape 状态机决定整体形状。 */
 	static int layerRadius(FoliageShape shape, int yo, int foliageHeight, int baseRadius) {
+		// fromTop = 0 顶、越大越往下（底部）；锥形类从顶算 → 底部宽、顶部尖
+		int fromTop = foliageHeight - 1 - yo;
 		switch (shape) {
 			case BLOB:
 				// 底部半径大、顶部小 → 圆 blob
 				return Math.max(1, baseRadius - yo / 2);
 			case SPRUCE:
-				// 层叠锥：半径在 [1..base] 间每 2 层 reset，逐层增大 → 一层层塔
-				int cycleMax = Math.min(1 + yo / 2, baseRadius);
-				return (yo % 2 == 0) ? Math.max(1, cycleMax) : Math.max(1, cycleMax - 1);
+				// 层叠锥：底部(fromTop大)半径大、顶部小；每 2 层 reset → 一层层塔
+				int cycleMax = Math.min(1 + fromTop / 2, baseRadius);
+				return (fromTop % 2 == 0) ? Math.max(1, cycleMax) : Math.max(1, cycleMax - 1);
 			case PINE:
-				// 塔形：半径从 1 缓慢递增到 base
-				return Math.max(1, Math.min(baseRadius, 1 + yo / 2));
+				// 塔形：底部宽、顶部尖
+				return Math.max(1, Math.min(baseRadius, 1 + fromTop / 2));
 			case ACACIA:
 				// 平顶伞：底部大、中间小、顶部大
 				if (yo == 0) {
@@ -111,17 +113,23 @@ public final class TreeCA {
 		for (int y = 1; y <= h; y++) {
 			g.set(c, y, c, new Cell(TRUNK, y)); // 树干竖直柱
 		}
+		// 树冠从树干顶往下覆盖（MC 式：包住树干上部，树干贯穿树冠，不显高）。
+		// 顶 = 树干顶上方1格(h+1)，底随层数往下延伸。
+		int bottom = Math.max(1, h + 2 - layers);
 		for (int yo = 0; yo < layers; yo++) {
+			int y = bottom + yo;
 			int layerR = layerRadius(spec.shape(), yo, fullLayers, baseR);
-			spreadLayer(g, c, h + 1 + yo, c, layerR, new Random(seed * 31L + yo));
+			spreadLayer(g, c, y, c, layerR, new Random(seed * 31L + yo));
 		}
 		return g;
 	}
 
-	/** 铺一层树冠：从中心扩散到半径 R（圆形约束），H_PROB 稀疏制造不规则。 */
+	/** 铺一层树冠：从中心扩散到半径 R（圆形约束），H_PROB 稀疏制造不规则。中心若是树干格则保留（树干贯穿树冠）。 */
 	private static void spreadLayer(Grid g, int cx, int y, int cz, int R, Random rng) {
 		ArrayDeque<int[]> frontier = new ArrayDeque<>();
-		g.set(cx, y, cz, new Cell(LEAF, 0));
+		if (g.at(cx, y, cz).type() == AIR) {
+			g.set(cx, y, cz, new Cell(LEAF, 0)); // 树干上不盖叶，从树干边缘往外扩散
+		}
 		frontier.add(new int[]{cx, y, cz});
 		int r2 = R * R;
 		while (!frontier.isEmpty()) {
