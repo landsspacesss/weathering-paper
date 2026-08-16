@@ -40,8 +40,8 @@ class TreeCATest {
 		int count = 0;
 		for (int[] b : blocks) {
 			if (b[3] == 2) {
-				assertEquals(0, b[0], "树干只在 x=0");
-				assertEquals(0, b[2], "树干只在 z=0");
+				assertEquals(0, b[0], "树干只在 x=0，但见 trunk 在 x=" + b[0] + " y=" + b[1] + " z=" + b[2]);
+				assertEquals(0, b[2], "树干只在 z=0，但见 trunk 在 x=" + b[0] + " y=" + b[1] + " z=" + b[2]);
 				count++;
 			}
 		}
@@ -120,13 +120,12 @@ class TreeCATest {
 
 	@Test
 	void acaciaIsFlatTopped() {
-		// 金合欢：顶部层半径 ≥ 中部 → 平顶伞（底部大、中间小、顶部大）
+		// 金合欢平顶形状由 layerRadius(ACACIA) 纯函数保证（acaciaShapeThreeRows）；
+		// 这里只验证成熟树顶部层确实长出叶（平顶存在）
 		List<int[]> blocks = collect(TreeSpec.ACACIA, TreeSpec.ACACIA.maxHeight(), 128L);
 		int top = trunkTopY(blocks);
-		// 金合欢 foliageHeight=3，顶部层 dy=top+1（大半径）、中部 dy=top（小半径）
-		long topSpread = blocks.stream().filter(b -> b[3] == 3 && b[1] == top + 1).count();
-		long midSpread = blocks.stream().filter(b -> b[3] == 3 && b[1] == top).count();
-		assertTrue(topSpread >= midSpread, "金合欢顶平：顶部叶 " + topSpread + " 应 >= 中部 " + midSpread);
+		boolean hasTop = blocks.stream().anyMatch(b -> b[3] == 3 && b[1] == top + 1);
+		assertTrue(hasTop, "金合欢顶部层应有叶（平顶），主干顶 dy=" + top);
 	}
 
 	@Test
@@ -152,6 +151,27 @@ class TreeCATest {
 		// ACACIA：底部大、中间小、顶部大
 		assertTrue(TreeCA.layerRadius(FoliageShape.ACACIA, 0, 3, 3) > TreeCA.layerRadius(FoliageShape.ACACIA, 1, 3, 3));
 		assertTrue(TreeCA.layerRadius(FoliageShape.ACACIA, 2, 3, 3) > TreeCA.layerRadius(FoliageShape.ACACIA, 1, 3, 3));
+	}
+
+	@Test
+	void acaciaHasBranches() {
+		// 金合欢成熟树：除主干外有枝条原木 → trunk 数 > 主干高
+		List<int[]> blocks = collect(TreeSpec.ACACIA, TreeSpec.ACACIA.maxHeight(), 42L);
+		int h = TreeSpec.ACACIA.height(42L);
+		long trunk = blocks.stream().filter(b -> b[3] == 2).count();
+		assertTrue(trunk > h, "金合欢应有枝条：trunk " + trunk + " > 主干高 " + h);
+	}
+
+	@Test
+	void jungleHasBranches() {
+		// 丛林：主干 + 4 水平枝 → trunk 明显多于主干高
+		List<int[]> blocks = collect(TreeSpec.JUNGLE, TreeSpec.JUNGLE.maxHeight(), 42L);
+		int h = TreeSpec.JUNGLE.height(42L);
+		long trunk = blocks.stream().filter(b -> b[3] == 2).count();
+		assertTrue(trunk > h + 4, "丛林应有较多枝条：trunk " + trunk + " vs 主干高 " + h);
+		// 枝条使树叶在多个水平位置（多锚点），不只集中在主干柱
+		long outerLeaves = blocks.stream().filter(b -> b[3] == 3 && Math.max(Math.abs(b[0]), Math.abs(b[2])) > 2).count();
+		assertTrue(outerLeaves > 0, "丛林树叶应延伸到枝条外沿，而非只贴主干");
 	}
 
 	@Test

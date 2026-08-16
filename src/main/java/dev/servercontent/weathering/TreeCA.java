@@ -95,38 +95,71 @@ public final class TreeCA {
 
 	/** 生成一棵树到指定生长阶段。seed 决定每棵形态。
 	 *  生长 = 整体缩放（扩散式从小变大）：stage 决定生长系数 grow，树干高、树冠层数、每层半径
-	 *  都按 grow 同步放大 → 幼苗是缩小版小树，连续胀大到成熟，不是一层层叠。 */
+	 *  都按 grow 同步放大 → 幼苗是缩小版小树，连续胀大到成熟。
+	 *  多锚点：主干顶 + 每个枝条顶各长一个小树冠（分叉树如金合欢/丛林）。 */
 	public static Grid treeAtStage(TreeSpec spec, int stage, long seed) {
 		int maxH = spec.height(seed);
 		int baseR = spec.radius(seed);
 		int fullLayers = spec.foliageHeight();
-		// grow = 0..1，stage 封顶 maxHeight
 		double grow = (double) Math.min(stage, maxH) / maxH;
 		int h = Math.max(1, (int) Math.round(maxH * grow));
-		int layers = Math.max(1, (int) Math.round(fullLayers * grow));
+		BranchSpec br = spec.branch();
+		int maxExtent = (br == null) ? 0 : br.length(); // 枝条水平最大范围
 		int maxR = maxLayerRadius(spec.shape(), fullLayers, baseR);
-		int span = 2 * maxR + 3;
-		int height = h + layers + 3;
+		int span = 2 * (maxR + maxExtent + 1) + 3;
+		int height = h + fullLayers + 3;
 		Grid g = new Grid(span, height, span);
-		int c = maxR + 1;
+		int c = span / 2; // 对称中心（= maxR+maxExtent+1，整数除法），collect 用 g.sx/2 与之对齐
 		for (int x = 0; x < span; x++) {
 			for (int z = 0; z < span; z++) {
 				g.set(x, 0, z, new Cell(TRUNK, 0)); // 地面占位
 			}
 		}
 		for (int y = 1; y <= h; y++) {
-			g.set(c, y, c, new Cell(TRUNK, y)); // 树干竖直柱
+			g.set(c, y, c, new Cell(TRUNK, y)); // 主干竖直柱
 		}
-		// 树冠从树干顶往下覆盖（MC 式：包住树干上部，树干贯穿树冠）。顶=树干顶上方1格，底随层数往下延伸。
-		// 每层半径也按 grow 缩放 → 树冠整体随生长膨胀。
-		int bottom = Math.max(1, h + 2 - layers);
-		for (int yo = 0; yo < layers; yo++) {
-			int y = bottom + yo;
-			int targetR = layerRadius(spec.shape(), yo, fullLayers, baseR);
-			int layerR = Math.max(1, (int) Math.round(targetR * grow));
-			spreadLayer(g, c, y, c, layerR, new Random(seed * 31L + yo));
+		// 主树冠（树干贯穿，从树干顶往下覆盖，每层半径随 grow 缩放 → 膨胀）
+		int mainLayers = Math.max(1, (int) Math.round(fullLayers * grow));
+		growCanopy(g, c, c, h + 1, fullLayers, mainLayers, baseR, grow, spec.shape(), seed);
+		// 枝条（分叉树，grow 足够高才分叉）
+		if (br != null && grow >= 0.5) {
+			int startY = Math.max(1, Math.min(h, (int) Math.round(h * br.startFraction())));
+			int branchLen = Math.max(1, (int) Math.round(br.length() * grow));
+			Random jitter = new Random(seed * 7 + 3);
+			for (int i = 0; i < br.count(); i++) {
+				double ang = i * 2.0 * Math.PI / br.count() + (jitter.nextDouble() - 0.5) * 0.6;
+				double dxDir = Math.cos(ang), dzDir = Math.sin(ang);
+				int bx = c, bz = c, by = startY;
+				for (int s = 1; s <= branchLen; s++) {
+					bx = c + (int) Math.round(dxDir * s);
+					bz = c + (int) Math.round(dzDir * s);
+					by = br.horizontal() ? startY + Math.max(0, s - branchLen + 1) : startY + s;
+					if (bx > 0 && bx < g.sx && by > 0 && by < g.sy && bz > 0 && bz < g.sz) {
+						g.set(bx, by, bz, new Cell(TRUNK, 0));
+					}
+				}
+				if (by > 0 && by < g.sy - 1) {
+					growCanopy(g, bx, bz, by + 1, br.crownLayers(), br.crownLayers(),
+						br.crownRadius(), grow, spec.shape(), seed * 31L + i + 1);
+				}
+			}
 		}
 		return g;
+	}
+
+	/** 在锚点 (cx,cz) 从 topY 往下长一个树冠（树干贯穿树冠）。baseLayers 算形状，actLayers 是实际放置层数（生长截断）。 */
+	private static void growCanopy(Grid g, int cx, int cz, int topY, int baseLayers, int actLayers,
+			int baseRadius, double grow, FoliageShape shape, long seed) {
+		int bottom = Math.max(1, topY - actLayers + 1);
+		for (int yo = 0; yo < actLayers; yo++) {
+			int y = bottom + yo;
+			if (y <= 0 || y >= g.sy) {
+				continue;
+			}
+			int targetR = layerRadius(shape, yo, baseLayers, baseRadius);
+			int layerR = Math.max(1, (int) Math.round(targetR * grow));
+			spreadLayer(g, cx, y, cz, layerR, new Random(seed * 31L + yo));
+		}
 	}
 
 	/** 铺一层树冠：从中心扩散到半径 R（圆形约束），H_PROB 稀疏制造不规则。中心若是树干格则保留（树干贯穿树冠）。 */
@@ -167,7 +200,7 @@ public final class TreeCA {
 			for (int y = 0; y < g.sy; y++) {
 				for (int z = 0; z < g.sz; z++) {
 					Cell c = g.at(x, y, z);
-					if (c.type() == TRUNK && y > 0 && c.grow() > 0) {
+					if (c.type() == TRUNK && y > 0) { // 主干 + 枝条原木（y=0 地面占位除外）
 						out.add(new int[]{x - seedX, y - seedY, z - seedZ, 2, c.grow()});
 					} else if (c.type() == LEAF) {
 						out.add(new int[]{x - seedX, y - seedY, z - seedZ, 3, 0});
