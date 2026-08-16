@@ -2,6 +2,10 @@
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
+## 文档约定
+
+**每个独立项目的介绍文档都写在它自己项目文件夹的 `CLAUDE.md` 里**（如本文件），不集中写到别处。其他仓库（weathering/coppergolem/horror/mapupload 等）同理，各自在 `D:\<项目>\CLAUDE.md` 维护自己的介绍。
+
 ## 项目定位
 
 weathering 生态引擎（Fabric `D:\weathering`）→ **Purpur 插件**移植。已移植：完整植物生态 + **树生长元胞自动机（当前活跃方向）**。不含动物层/stealth（用户判定不重要）。细节见 `README.md`。
