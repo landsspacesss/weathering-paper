@@ -473,6 +473,20 @@ public final class WeatheringPlugin extends JavaPlugin {
 		return w.getBlockAt(x, y, z).getType().name().endsWith("_LOG");
 	}
 
+	private static boolean isLeaves(World w, int x, int y, int z) {
+		return w.getBlockAt(x, y, z).getType().name().endsWith("_LEAVES");
+	}
+
+	/** 解包 TreeTrunkInfer.pack 编码的坐标（floorMod/floorDiv 处理负坐标）。 */
+	private static int[] unpack(long key) {
+		long k = key;
+		int z = (int) Math.floorMod(k, 4096L);
+		k = Math.floorDiv(k, 4096L);
+		int y = (int) Math.floorMod(k, 4096L);
+		k = Math.floorDiv(k, 4096L);
+		return new int[]{(int) k, y, z};
+	}
+
 	/** 从原点向上扫描世界原木（3×3×3 26邻，dy 0..1），返回原木位置集合。 */
 	private static java.util.Set<Long> scanWorldLogs(World w, int x, int y, int z) {
 		java.util.Set<Long> logs = new java.util.HashSet<>();
@@ -833,6 +847,65 @@ public final class WeatheringPlugin extends JavaPlugin {
 					sb.append("柱").append(i).append("(高").append(i).append("):").append(forked ? "分叉" : "未分叉").append(" ");
 				}
 				sender.sendMessage(sb.toString());
+				return true;
+			}
+			case "treeradius" -> {
+				// 用法: /weathering treeradius <x> <y> <z>：从树干原点扫描树，测每层树冠半径
+				if (args.length < 4) {
+					sender.sendMessage("用法: /weathering treeradius <x> <y> <z>（测树每层半径，任意树种）");
+					return true;
+				}
+				try {
+					int x = Integer.parseInt(args[1]);
+					int y = Integer.parseInt(args[2]);
+					int z = Integer.parseInt(args[3]);
+					World w = getServer().getWorlds().get(0);
+					w.getChunkAt(x >> 4, z >> 4);
+					if (!isLog(w, x, y, z)) {
+						sender.sendMessage("(" + x + "," + y + "," + z + ") 不是原木，无法作为树干原点");
+						return true;
+					}
+					// 扫描原木连通块（树干）
+					java.util.Set<Long> logsSet = scanWorldLogs(w, x, y, z);
+					List<int[]> logs = new java.util.ArrayList<>();
+					int minX = Integer.MAX_VALUE, maxX = Integer.MIN_VALUE, minY = Integer.MAX_VALUE, maxY = Integer.MIN_VALUE;
+					int minZ = Integer.MAX_VALUE, maxZ = Integer.MIN_VALUE;
+					for (Long k : logsSet) {
+						int[] p = unpack(k);
+						logs.add(p);
+						minX = Math.min(minX, p[0]); maxX = Math.max(maxX, p[0]);
+						minY = Math.min(minY, p[1]); maxY = Math.max(maxY, p[1]);
+						minZ = Math.min(minZ, p[2]); maxZ = Math.max(maxZ, p[2]);
+					}
+					// 树冠中心 = 原木 xz 平均（深色橡木 2x2 / mega 也适用）
+					double cx = 0, cz = 0;
+					for (int[] p : logs) {
+						cx += p[0];
+						cz += p[2];
+					}
+					cx /= logs.size();
+					cz /= logs.size();
+					// 在包围盒（原木扩展 3 格 + 树冠高度范围）收集树叶
+					List<int[]> leaves = new java.util.ArrayList<>();
+					for (int bx = minX - 3; bx <= maxX + 3; bx++) {
+						for (int by = minY; by <= maxY + 3; by++) {
+							for (int bz = minZ - 3; bz <= maxZ + 3; bz++) {
+								if (isLeaves(w, bx, by, bz)) {
+									leaves.add(new int[]{bx, by, bz});
+								}
+							}
+						}
+					}
+					java.util.TreeMap<Integer, Integer> radii = TreeTrunkInfer.measureLayerRadii(leaves, (int) Math.round(cx), (int) Math.round(cz));
+					StringBuilder sb = new StringBuilder("树 " + logs.size() + " 原木，中心(" + (int) Math.round(cx) + "," + (int) Math.round(cz)
+						+ ")，每层半径(底→顶): ");
+					for (java.util.Map.Entry<Integer, Integer> e : radii.entrySet()) {
+						sb.append("y").append(e.getKey()).append("=").append(e.getValue()).append(" ");
+					}
+					sender.sendMessage(sb.toString());
+				} catch (NumberFormatException e) {
+					sender.sendMessage("坐标需为整数");
+				}
 				return true;
 			}
 			case "treeprobe" -> {

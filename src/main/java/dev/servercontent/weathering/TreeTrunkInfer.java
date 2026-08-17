@@ -209,4 +209,19 @@ public final class TreeTrunkInfer {
 	public static long pack(int x, int y, int z) {
 		return (x * 4096L + y) * 4096L + z;
 	}
+
+	/** 从树冠树叶测<b>每层半径</b>（该层叶子到中心 (cx,cz) 的最大欧氏水平距离）。
+	 *  返回 {@code TreeMap<y, radius>}（key 按 y 从小到大，即从树冠底到顶）。
+	 *  任意树种通用：按高度分层，每层取最大半径。 */
+	public static java.util.TreeMap<Integer, Integer> measureLayerRadii(List<int[]> leaves, int cx, int cz) {
+		java.util.TreeMap<Integer, Integer> radii = new java.util.TreeMap<>();
+		for (int[] l : leaves) {
+			if (l.length < 3) {
+				continue;
+			}
+			int r = (int) Math.round(Math.hypot(l[0] - cx, l[2] - cz));
+			radii.merge(l[1], r, Math::max);
+		}
+		return radii;
+	}
 }

@@ -20,6 +20,31 @@ class TreeTrunkInferTest {
 	}
 
 	@Test
+	void measureLayerRadiiGroupsByHeight() {
+		// 两层叶子：y=5 半径2、y=6 半径1（中心 (0,0)）
+		List<int[]> leaves = new ArrayList<>();
+		leaves.add(new int[]{0, 5, 0});  // r0
+		leaves.add(new int[]{2, 5, 0});  // r2
+		leaves.add(new int[]{1, 6, 0});  // r1
+		java.util.TreeMap<Integer, Integer> radii = TreeTrunkInfer.measureLayerRadii(leaves, 0, 0);
+		assertEquals(2, radii.size());
+		assertEquals(2, radii.get(5), "y5 层半径应为 2");
+		assertEquals(1, radii.get(6), "y6 层半径应为 1");
+		assertEquals(java.util.List.of(5, 6), new java.util.ArrayList<>(radii.keySet()), "按 y 从底到顶排序");
+	}
+
+	@Test
+	void measureLayerRadiiTakesMaxPerLayer() {
+		// 同层多个叶子，取最大半径
+		List<int[]> leaves = new ArrayList<>();
+		leaves.add(new int[]{1, 5, 0});  // r1
+		leaves.add(new int[]{3, 5, 0});  // r3
+		leaves.add(new int[]{0, 5, 0});  // r0
+		java.util.TreeMap<Integer, Integer> radii = TreeTrunkInfer.measureLayerRadii(leaves, 0, 0);
+		assertEquals(3, radii.get(5), "同层取最大半径");
+	}
+
+	@Test
 	void binomialPmfPeaksAtMean() {
 		// B(6, 0.5) 均值 3：k=3 概率最高
 		assertTrue(TreeTrunkInfer.binomialPmf(6, 0.5, 3) > TreeTrunkInfer.binomialPmf(6, 0.5, 2));
