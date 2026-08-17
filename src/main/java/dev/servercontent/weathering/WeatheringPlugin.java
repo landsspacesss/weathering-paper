@@ -458,6 +458,56 @@ public final class WeatheringPlugin extends JavaPlugin {
 		cell.write(chunk);
 	}
 
+	private static boolean isLog(World w, int x, int y, int z) {
+		return w.getBlockAt(x, y, z).getType().name().endsWith("_LOG");
+	}
+
+	/** 从原点向上扫描世界原木（3×3×3 26邻，dy 0..1），返回原木位置集合。 */
+	private static java.util.Set<Long> scanWorldLogs(World w, int x, int y, int z) {
+		java.util.Set<Long> logs = new java.util.HashSet<>();
+		java.util.Deque<int[]> queue = new java.util.ArrayDeque<>();
+		java.util.Set<Long> visited = new java.util.HashSet<>();
+		queue.add(new int[]{x, y, z});
+		visited.add(TreeTrunkInfer.pack(x, y, z));
+		logs.add(TreeTrunkInfer.pack(x, y, z));
+		while (!queue.isEmpty()) {
+			int[] cur = queue.poll();
+			for (int dy = 0; dy <= 1; dy++) {
+				for (int dx = -1; dx <= 1; dx++) {
+					for (int dz = -1; dz <= 1; dz++) {
+						if (dx == 0 && dz == 0 && dy == 0) {
+							continue;
+						}
+						int nx = cur[0] + dx, ny = cur[1] + dy, nz = cur[2] + dz;
+						long key = TreeTrunkInfer.pack(nx, ny, nz);
+						if (!visited.contains(key) && isLog(w, nx, ny, nz)) {
+							visited.add(key);
+							logs.add(key);
+							queue.add(new int[]{nx, ny, nz});
+						}
+					}
+				}
+			}
+		}
+		return logs;
+	}
+
+	private static int yMax(List<int[]> list) {
+		int m = Integer.MIN_VALUE;
+		for (int[] p : list) {
+			m = Math.max(m, p[1]);
+		}
+		return m;
+	}
+
+	private static int yMin(List<int[]> list) {
+		int m = Integer.MAX_VALUE;
+		for (int[] p : list) {
+			m = Math.min(m, p[1]);
+		}
+		return m;
+	}
+
 	private List<String> defaultPattern() {
 		return statePatterns.getOrDefault(defaultState, java.util.List.of("grass", "flower"));
 	}
@@ -695,6 +745,46 @@ public final class WeatheringPlugin extends JavaPlugin {
 					sender.sendMessage(sb.toString());
 				} catch (NumberFormatException e) {
 					sender.sendMessage("坐标/阶段需为整数");
+				}
+				return true;
+			}
+			case "treetrunk" -> {
+				if (args.length < 4) {
+					sender.sendMessage("用法: /weathering treetrunk <x> <y> <z> [species] [steps]（树干推理调试，不更新方块）");
+					return true;
+				}
+				try {
+					int x = Integer.parseInt(args[1]);
+					int y = Integer.parseInt(args[2]);
+					int z = Integer.parseInt(args[3]);
+					TreeTrunkInfer.SpeciesInfo sp = args.length > 4
+						? TreeTrunkInfer.SpeciesInfo.byId(args[4])
+						: TreeTrunkInfer.SpeciesInfo.ACACIA;
+					if (sp == null) {
+						sender.sendMessage("未知树种: " + args[4] + "（oak/birch/spruce/pine/jungle/acacia/dark_oak/cherry）");
+						return true;
+					}
+					int steps = args.length > 5 ? Integer.parseInt(args[5]) : 10;
+					World w = getServer().getWorlds().get(0);
+					w.getChunkAt(x >> 4, z >> 4);
+					if (!isLog(w, x, y, z)) {
+						sender.sendMessage("(" + x + "," + y + "," + z + ") 不是原木，无法作为树干原点");
+						return true;
+					}
+					// 向上扫描世界原木（3×3×3 26邻）→ 识别该树干 → 主干
+					java.util.Set<Long> logs = scanWorldLogs(w, x, y, z);
+					List<int[]> allLogs = TreeTrunkInfer.scanUp(logs, new int[]{x, y, z});
+					List<int[]> trunk = TreeTrunkInfer.mainTrunk(allLogs, x, z);
+					sender.sendMessage(sp.id() + " 树干: 扫描到 " + allLogs.size() + " 原木, 主干 " + trunk.size()
+						+ " 格, 高度 " + (yMax(trunk) - yMin(trunk) + 1) + "（正常区间 " + sp.minH() + "~" + sp.maxH() + "）");
+					List<TreeTrunkInfer.StepResult> res = TreeTrunkInfer.growSim(sp, trunk, steps, 42L);
+					for (int i = 0; i < res.size(); i++) {
+						TreeTrunkInfer.StepResult sr = res.get(i);
+						sender.sendMessage("步" + i + ": 高=" + sr.height() + " 新增=" + sr.added().size()
+							+ (sr.forked() ? " 分叉!" : "") + " 叶子锚点=" + sr.anchors().size());
+					}
+				} catch (NumberFormatException e) {
+					sender.sendMessage("坐标/步数需为整数");
 				}
 				return true;
 			}

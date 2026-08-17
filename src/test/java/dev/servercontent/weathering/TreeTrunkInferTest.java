@@ -1,0 +1,126 @@
+package dev.servercontent.weathering;
+
+import org.junit.jupiter.api.Test;
+
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+class TreeTrunkInferTest {
+
+	private static Set<Long> pack(List<int[]> logs) {
+		Set<Long> s = new HashSet<>();
+		for (int[] p : logs) {
+			s.add(TreeTrunkInfer.pack(p[0], p[1], p[2]));
+		}
+		return s;
+	}
+
+	@Test
+	void binomialPmfPeaksAtMean() {
+		// B(6, 0.5) 均值 3：k=3 概率最高
+		assertTrue(TreeTrunkInfer.binomialPmf(6, 0.5, 3) > TreeTrunkInfer.binomialPmf(6, 0.5, 2));
+		assertTrue(TreeTrunkInfer.binomialPmf(6, 0.5, 3) > TreeTrunkInfer.binomialPmf(6, 0.5, 4));
+		// 对称
+		assertEquals(TreeTrunkInfer.binomialPmf(6, 0.5, 1), TreeTrunkInfer.binomialPmf(6, 0.5, 5), 1e-9);
+	}
+
+	@Test
+	void binomialPmfOutOfRangeZero() {
+		assertEquals(0.0, TreeTrunkInfer.binomialPmf(4, 0.5, -1), 1e-12);
+		assertEquals(0.0, TreeTrunkInfer.binomialPmf(4, 0.5, 5), 1e-12);
+		assertEquals(1.0, TreeTrunkInfer.binomialPmf(0, 0.5, 0), 1e-12);
+	}
+
+	@Test
+	void scanUpFindsConnectedColumnAndDiagonal() {
+		// 竖直柱 + 一个斜对角(26邻)的原木
+		List<int[]> logs = new ArrayList<>();
+		logs.add(new int[]{0, 0, 0});
+		logs.add(new int[]{0, 1, 0});
+		logs.add(new int[]{0, 2, 0});
+		logs.add(new int[]{1, 2, 0}); // 顶附近斜对角
+		List<int[]> found = TreeTrunkInfer.scanUp(pack(logs), new int[]{0, 0, 0});
+		assertEquals(4, found.size(), "应从原点扫到全部相连原木");
+	}
+
+	@Test
+	void scanUpStopsWhenNoLogAbove() {
+		List<int[]> logs = new ArrayList<>();
+		logs.add(new int[]{0, 0, 0});
+		logs.add(new int[]{0, 1, 0});
+		// 上方无原木
+		List<int[]> found = TreeTrunkInfer.scanUp(pack(logs), new int[]{0, 0, 0});
+		assertEquals(2, found.size());
+	}
+
+	@Test
+	void mainTrunkSelectsColumn() {
+		// 竖直柱 + 侧枝，主干应选中心柱（每层最接近 origin）
+		List<int[]> logs = new ArrayList<>();
+		for (int y = 0; y < 4; y++) {
+			logs.add(new int[]{0, y, 0});
+		}
+		logs.add(new int[]{2, 2, 0}); // 侧枝
+		List<int[]> trunk = TreeTrunkInfer.mainTrunk(logs, 0, 0);
+		assertEquals(4, trunk.size());
+		for (int[] p : trunk) {
+			assertEquals(0, p[0], "主干应在 x=0");
+			assertEquals(0, p[2], "主干应在 z=0");
+		}
+	}
+
+	@Test
+	void growSimNonForkReachesMatureHeight() {
+		// 橡树：从 1 格长到 minH(4)，不分叉，每步 +1
+		List<int[]> trunk = new ArrayList<>();
+		trunk.add(new int[]{0, 0, 0});
+		List<TreeTrunkInfer.StepResult> r = TreeTrunkInfer.growSim(TreeTrunkInfer.SpeciesInfo.OAK, trunk, 6, 42L);
+		// 前 3 步生长到 4，之后成熟忽略
+		assertTrue(r.get(0).height() == 2);
+		assertEquals(4, r.get(2).height(), "第3步应到高度4");
+		assertEquals(4, r.get(5).height(), "成熟后保持高度4");
+		for (TreeTrunkInfer.StepResult sr : r) {
+			assertFalse(sr.forked(), "橡树不分叉");
+			assertEquals(1, sr.anchors().size(), "非分叉只有主干顶一个锚点");
+		}
+	}
+
+	@Test
+	void growSimAcaciaForksInForkRange() {
+		// 金合欢：分叉区间相对 H=9 顶往下 3~6 → 绝对高度 3~6。播种使分叉大概率发生
+		List<int[]> trunk = new ArrayList<>();
+		trunk.add(new int[]{0, 0, 0});
+		boolean anyFork = false;
+		for (long seed = 0; seed < 50 && !anyFork; seed++) {
+			List<TreeTrunkInfer.StepResult> r = TreeTrunkInfer.growSim(TreeTrunkInfer.SpeciesInfo.ACACIA, trunk, 8, seed);
+			for (TreeTrunkInfer.StepResult sr : r) {
+				if (sr.forked()) {
+					anyFork = true;
+					break;
+				}
+			}
+		}
+		assertTrue(anyFork, "金合欢在分叉区间内应能分叉");
+	}
+
+	@Test
+	void growSimForkAddsBranchEndAnchors() {
+		// 某 seed 分叉后，锚点应 > 1（主干顶 + 分支末端）
+		List<int[]> trunk = new ArrayList<>();
+		trunk.add(new int[]{0, 0, 0});
+		for (long seed = 0; seed < 100; seed++) {
+			List<TreeTrunkInfer.StepResult> r = TreeTrunkInfer.growSim(TreeTrunkInfer.SpeciesInfo.ACACIA, trunk, 8, seed);
+			for (TreeTrunkInfer.StepResult sr : r) {
+				if (sr.forked()) {
+					assertTrue(sr.anchors().size() >= 3, "分叉后应有主干顶+2分支末端 3 个锚点，实际 " + sr.anchors().size());
+					return;
+				}
+			}
+		}
+		fail("100 个 seed 都未分叉，无法验证分叉锚点");
+	}
+}
