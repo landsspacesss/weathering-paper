@@ -25,6 +25,9 @@ public final class PlantSpread {
 		Material.SUNFLOWER, Material.LILAC, Material.ROSE_BUSH, Material.PEONY,
 		Material.TALL_GRASS, Material.LARGE_FERN);
 
+	/** 生长点可达性洪泛半径（密封房子内不长；与密闭空间 floodRadius 同量级）。 */
+	private static final int REACH_RADIUS = 5;
+
 	private PlantSpread() {
 	}
 
@@ -65,6 +68,11 @@ public final class PlantSpread {
 			int z = cz + rng.nextInt(16);
 			Location spot = overBudget ? findExistingFlora(world, x, z, pattern) : findGrowthSpot(world, x, z);
 			if (spot == null) {
+				continue;
+			}
+			// 密封房子内不长（可达性）：新增生长须上方直达天空（快路径）或洪泛逃出包围盒。
+			// 替换/腐化（overBudget）不检查，允许移除密封区历史残留。
+			if (!overBudget && !FloodReachability.isReachable(world, spot, REACH_RADIUS)) {
 				continue;
 			}
 			boolean spotHasFlora = overBudget;
