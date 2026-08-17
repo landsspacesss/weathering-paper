@@ -33,20 +33,31 @@ class TreeCATest {
 	}
 
 	@Test
+	void smallStageTrunkNotOverwhelmed() {
+		// 幼苗/小树（stage1-3）叶子量应明显小于树干原木量，树干裸露（叶子增长滞后于树干）
+		for (int s = 1; s <= 3; s++) {
+			List<int[]> blocks = collect(TreeSpec.OAK, s, 42L);
+			long trunk = blocks.stream().filter(b -> b[3] == 2).count();
+			long leaf = blocks.stream().filter(b -> b[3] == 3).count();
+			assertTrue(leaf < trunk * 4, "stage" + s + " 叶子 " + leaf + " 不应远超树干 " + trunk);
+		}
+	}
+
+	@Test
 	void trunkCleanColumnOfHeight() {
-		// stage 给足封顶，树干高度 = seed 决定的树高
+		// stage 给足封顶，主干高度 = seed 决定的树高，再加 2 格树冠内原木延伸
 		List<int[]> blocks = collect(TreeSpec.OAK, TreeSpec.OAK.maxHeight(), 42L);
-		int expected = TreeSpec.OAK.height(42L);
+		int h = TreeSpec.OAK.height(42L);
 		int count = 0;
 		for (int[] b : blocks) {
 			if (b[3] == 2) {
-				assertEquals(0, b[0], "树干只在 x=0，但见 trunk 在 x=" + b[0] + " y=" + b[1] + " z=" + b[2]);
-				assertEquals(0, b[2], "树干只在 z=0，但见 trunk 在 x=" + b[0] + " y=" + b[1] + " z=" + b[2]);
+				assertEquals(0, b[0], "原木只在 x=0，但见 trunk 在 x=" + b[0] + " y=" + b[1] + " z=" + b[2]);
+				assertEquals(0, b[2], "原木只在 z=0，但见 trunk 在 x=" + b[0] + " y=" + b[1] + " z=" + b[2]);
 				count++;
 			}
 		}
-		assertEquals(expected, count, "树干高度");
-		assertEquals(expected - 1, trunkTopY(blocks), "树干顶 dy");
+		assertEquals(h + 2, count, "主干 + 树冠内原木延伸");
+		assertEquals(h + 1, trunkTopY(blocks), "树干顶(含树冠内原木) dy");
 	}
 
 	@Test
@@ -57,22 +68,30 @@ class TreeCATest {
 	}
 
 	@Test
-	void trunkPenetratesCanopy() {
-		// 树冠从树干顶往下覆盖、包住树干上部 → 树干贯穿树冠、不显高
+	void canopyHasLogInside() {
+		// 树冠中心应有原木（主干延伸进树冠），叶子中间不空
 		List<int[]> blocks = collect(TreeSpec.OAK, TreeSpec.OAK.maxHeight(), 42L);
 		int top = trunkTopY(blocks);
-		int maxLeafDy = blocks.stream().filter(b -> b[3] == 3).mapToInt(b -> b[1]).max().orElse(0);
-		boolean belowTop = blocks.stream().anyMatch(b -> b[3] == 3 && b[1] < top);
-		assertTrue(maxLeafDy <= top + 1, "树冠最高叶不应高出树干顶太多：" + maxLeafDy + " vs 树干顶 " + top);
-		assertTrue(belowTop, "树冠应往下覆盖树干（树干贯穿树冠），但所有叶都在树干顶上方");
+		boolean logInCanopy = blocks.stream().anyMatch(b -> b[3] == 2 && b[1] == top - 1);
+		assertTrue(logInCanopy, "树冠内应有原木（树干延伸进树冠），树干顶 dy=" + top);
 	}
 
 	@Test
-	void leafAlwaysOnTrunkTop() {
+	void leavesRiseWithHeight() {
+		// 叶子随树高上移：成熟树的树冠底（最低叶）应在树干顶附近，不落到中下段
+		List<int[]> blocks = collect(TreeSpec.OAK, TreeSpec.OAK.maxHeight(), 42L);
+		int top = trunkTopY(blocks);
+		int minLeafDy = minLeafDy(blocks);
+		assertTrue(minLeafDy >= top - 1, "树冠应锚定树顶往上（叶子随树高上移），最低叶 dy=" + minLeafDy + " 应 >= " + (top - 1));
+	}
+
+	@Test
+	void leavesExistNearTop() {
+		// 树冠叶子应在顶端附近（含树干顶上方延伸原木周围）
 		List<int[]> blocks = collect(TreeSpec.OAK, 6, 42L);
 		int top = trunkTopY(blocks);
-		boolean has = blocks.stream().anyMatch(b -> b[3] == 3 && b[0] == 0 && b[2] == 0 && b[1] == top + 1);
-		assertTrue(has, "树干顶 (0," + (top + 1) + ",0) 上方应有一片叶");
+		boolean nearTop = blocks.stream().anyMatch(b -> b[3] == 3 && b[1] >= top - 1);
+		assertTrue(nearTop, "树冠叶子应在顶端附近，树干顶 dy=" + top);
 	}
 
 	@Test

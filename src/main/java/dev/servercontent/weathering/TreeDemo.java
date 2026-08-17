@@ -87,11 +87,18 @@ public final class TreeDemo {
 		}
 	}
 
-	/** 摆一棵树（地面置于 surfaceY），树干/树叶材质取自 spec。 */
+	/** 清平 + 建草地平台（供单棵生长演示，避免地形起伏埋树/飘树）。 */
+	public static void clearArea(World world, int baseX, int baseZ, int surfaceY, int halfSpan) {
+		clearAndPlatform(world, baseX, baseZ, 2 * halfSpan + 3, halfSpan + 1, surfaceY, 14, halfSpan);
+	}
+
+	/** 摆一棵树（地面置于 surfaceY），树干/树叶材质取自 spec。先清平该树所在区域 + 建平台。 */
 	public static void placeTree(World world, int worldX, int surfaceY, int worldZ, TreeSpec spec, long seed, int stage) {
 		Material trunk = Material.matchMaterial(spec.trunkMaterial());
 		Material leafMat = Material.matchMaterial(spec.leafMaterial());
 		TreeCA.Grid grid = TreeCA.treeAtStage(spec, stage, seed);
+		// 清平 + 建平台（以树高/半径覆盖）
+		clearAndPlatform(world, worldX, worldZ, grid.sx, grid.sx / 2, surfaceY, grid.sy, grid.sx / 2);
 		int c = grid.sx / 2;
 		List<int[]> blocks = TreeCA.collect(grid, c, 1, c);
 		int seedY = surfaceY + 1;

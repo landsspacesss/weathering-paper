@@ -691,7 +691,7 @@ public final class WeatheringPlugin extends JavaPlugin {
 					int z = Integer.parseInt(args[2]);
 					World w = getServer().getWorlds().get(0);
 					w.getChunkAt(x >> 4, z >> 4);
-					w.getBlockAt(x, 64, z).setType(Material.DIRT); // 支撑
+					TreeDemo.clearArea(w, x, z, 64, 8); // 清平 + 建平台，避免埋树/飘树
 					TreeSim sim = new TreeSim(w, x, z, spec, 128L, 64);
 					sender.sendMessage(spec.id() + " 树开始从小生长于 " + x + "," + z + "（每 2 秒长一层）");
 					final org.bukkit.scheduler.BukkitTask[] task = new org.bukkit.scheduler.BukkitTask[1];
