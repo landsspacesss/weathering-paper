@@ -458,6 +458,17 @@ public final class WeatheringPlugin extends JavaPlugin {
 		cell.write(chunk);
 	}
 
+	/** 用空气填充一个轴对齐区域（清空残留方块，避免干扰演示/推理）。 */
+	private static void fillAir(World w, int x1, int x2, int y1, int y2, int z1, int z2) {
+		for (int x = Math.min(x1, x2); x <= Math.max(x1, x2); x++) {
+			for (int y = Math.min(y1, y2); y <= Math.max(y1, y2); y++) {
+				for (int z = Math.min(z1, z2); z <= Math.max(z1, z2); z++) {
+					w.getBlockAt(x, y, z).setType(Material.AIR);
+				}
+			}
+		}
+	}
+
 	private static boolean isLog(World w, int x, int y, int z) {
 		return w.getBlockAt(x, y, z).getType().name().endsWith("_LOG");
 	}
@@ -787,6 +798,41 @@ public final class WeatheringPlugin extends JavaPlugin {
 				} catch (NumberFormatException e) {
 					sender.sendMessage("坐标/步数需为整数");
 				}
+				return true;
+			}
+			case "trunkdemo" -> {
+				// 一键演示：清空区域 + 摆一排原木柱 + 推理落块展示分叉（手机端友好，无参数）
+				World w = getServer().getWorlds().get(0);
+				int z = 1000;
+				// 先清空区域（空气填充，避免残留原木干扰）
+				fillAir(w, 425, 495, 62, 88, 994, 1006);
+				TreeTrunkInfer.SpeciesInfo sp = TreeTrunkInfer.SpeciesInfo.ACACIA;
+				StringBuilder sb = new StringBuilder("trunkdemo(seed20): ");
+				for (int i = 1; i <= 6; i++) {
+					int x = 432 + (i - 1) * 10;
+					// 摆原木柱 高 i（从 y65 起）
+					for (int y = 0; y < i; y++) {
+						w.getBlockAt(x, 65 + y, z).setType(Material.ACACIA_LOG);
+					}
+					// 从柱底推理 + 落块分叉结果
+					java.util.Set<Long> logs = scanWorldLogs(w, x, 65, z);
+					List<int[]> allLogs = TreeTrunkInfer.scanUp(logs, new int[]{x, 65, z});
+					List<int[]> trunk = TreeTrunkInfer.mainTrunk(allLogs, x, z);
+					List<TreeTrunkInfer.StepResult> res = TreeTrunkInfer.growSim(sp, trunk, 15, 20L);
+					boolean forked = false;
+					int placed = 0;
+					for (TreeTrunkInfer.StepResult sr : res) {
+						if (sr.forked()) {
+							forked = true;
+						}
+						for (int[] p : sr.added()) {
+							w.getBlockAt(p[0], p[1], p[2]).setType(Material.ACACIA_LOG);
+							placed++;
+						}
+					}
+					sb.append("柱").append(i).append("(高").append(i).append("):").append(forked ? "分叉" : "未分叉").append(" ");
+				}
+				sender.sendMessage(sb.toString());
 				return true;
 			}
 			case "treeprobe" -> {
