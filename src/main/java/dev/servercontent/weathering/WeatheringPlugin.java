@@ -698,6 +698,26 @@ public final class WeatheringPlugin extends JavaPlugin {
 				}
 				return true;
 			}
+			case "treeprobe" -> {
+				if (args.length < 3) {
+					sender.sendMessage("用法: /weathering treeprobe <x> <z>（查中心柱方块，不摆树）");
+					return true;
+				}
+				try {
+					int x = Integer.parseInt(args[1]);
+					int z = Integer.parseInt(args[2]);
+					World w = getServer().getWorlds().get(0);
+					w.getChunkAt(x >> 4, z >> 4);
+					StringBuilder sb = new StringBuilder("柱 " + x + "," + z + ":");
+					for (int y = 64; y <= 74; y++) {
+						sb.append(" ").append(y).append("=").append(w.getBlockAt(x, y, z).getType().name());
+					}
+					sender.sendMessage(sb.toString());
+				} catch (NumberFormatException e) {
+					sender.sendMessage("坐标需为整数");
+				}
+				return true;
+			}
 			case "treegrow" -> {
 				if (args.length < 3) {
 					sender.sendMessage("用法: /weathering treegrow <x> <z> [species]（默认 oak，每 2 秒长一层）");
