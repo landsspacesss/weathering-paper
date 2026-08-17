@@ -57,7 +57,7 @@ class TreeCATest {
 			}
 		}
 		assertEquals(h + 2, count, "树干 + 树冠内原木延伸");
-		assertEquals(h + 2, trunkTopY(blocks), "树干顶(含树冠内原木) dy");
+		assertEquals(h + 1, trunkTopY(blocks), "树干顶(含树冠内原木) dy");
 	}
 
 	@Test
@@ -78,21 +78,11 @@ class TreeCATest {
 
 	@Test
 	void leavesRiseWithHeight() {
-		// 树冠随树高上移：成熟树最低叶明显高于幼苗（叶子跟着树干长高）
-		int matureLow = minLeafDy(collect(TreeSpec.OAK, TreeSpec.OAK.maxHeight(), 42L));
-		int seedlingLow = minLeafDy(collect(TreeSpec.OAK, 2, 42L));
-		assertTrue(matureLow > seedlingLow, "成熟树最低叶 " + matureLow + " 应高于幼苗 " + seedlingLow);
-	}
-
-	@Test
-	void leafAboveTrunkTopAlways() {
-		// 任何生长阶段，树干顶正上方(h+1)至少有一片叶（树冠与树干不断开）
-		for (int s = 1; s <= TreeSpec.OAK.maxHeight(); s++) {
-			List<int[]> blocks = collect(TreeSpec.OAK, s, 42L);
-			int top = trunkTopY(blocks); // 树干顶(含延伸)，主干顶 = top-2
-			boolean has = blocks.stream().anyMatch(b -> b[3] == 3 && b[1] == top - 2);
-			assertTrue(has, "stage" + s + " 树干顶正上方应有叶（dy=" + (top - 2) + "）");
-		}
+		// 叶子随树高上移：成熟树的树冠底（最低叶）应在树干顶附近，不落到中下段
+		List<int[]> blocks = collect(TreeSpec.OAK, TreeSpec.OAK.maxHeight(), 42L);
+		int top = trunkTopY(blocks);
+		int minLeafDy = minLeafDy(blocks);
+		assertTrue(minLeafDy >= top - 1, "树冠应锚定树顶往上（叶子随树高上移），最低叶 dy=" + minLeafDy + " 应 >= " + (top - 1));
 	}
 
 	@Test

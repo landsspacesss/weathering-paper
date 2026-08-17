@@ -121,8 +121,8 @@ public final class TreeCA {
 		for (int y = 1; y <= h; y++) {
 			g.set(c, y, c, new Cell(TRUNK, y)); // 主干竖直柱
 		}
-		// 主干延伸进树冠（树冠内有原木贯穿，叶子中间不空、不空心）。从 h+2 起，h+1 留作树干顶正上方的连接叶
-		for (int y = h + 2; y <= h + 3; y++) {
+		// 主干延伸进树冠（树冠内有原木贯穿，叶子中间不空、不空心）
+		for (int y = h + 1; y <= h + 2; y++) {
 			g.set(c, y, c, new Cell(TRUNK, 0));
 		}
 		// 主树冠：从树干顶上方往上铺层（yo=0 底最大、往上收 → 圆顶，不平），半径 grow² → 叶子增长滞后于树干。
@@ -172,9 +172,24 @@ public final class TreeCA {
 				}
 			}
 		}
-		// 保证树干顶正上方至少有一片叶（树冠与树干连接，任何生长阶段都不断开）
-		if (h + 1 < g.sy && g.at(c, h + 1, c).type() == AIR) {
-			g.set(c, h + 1, c, new Cell(LEAF, 0));
+		// CA 结束：把树最顶端的方块换成叶子（柱子顶端是叶、圆润收顶，不露原木尖）
+		int topY = -1, topX = 0, topZ = 0;
+		for (int x = 0; x < span; x++) {
+			for (int z = 0; z < span; z++) {
+				for (int y = height - 1; y >= 1; y--) {
+					if (g.at(x, y, z).type() != AIR) {
+						if (y > topY) {
+							topY = y;
+							topX = x;
+							topZ = z;
+						}
+						break;
+					}
+				}
+			}
+		}
+		if (topY >= 1) {
+			g.set(topX, topY, topZ, new Cell(LEAF, 0));
 		}
 		return g;
 	}
