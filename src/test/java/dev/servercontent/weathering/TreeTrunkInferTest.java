@@ -34,6 +34,42 @@ class TreeTrunkInferTest {
 	}
 
 	@Test
+	void foliageInferBlobLeavesAboveAnchorOnly() {
+		// 橡树：树冠从锚点上方生长，树干（y<=anchor）不被覆盖
+		List<int[]> anchors = List.of(new int[]{0, 5, 0});
+		List<int[]> leaves = TreeTrunkInfer.foliageInfer(TreeTrunkInfer.SpeciesInfo.OAK, 5, anchors, 42L);
+		assertTrue(leaves.size() > 0, "应生成树叶");
+		for (int[] l : leaves) {
+			assertTrue(l[1] > 5, "树叶应在锚点(树干顶)上方，树干不被覆盖，但见 y=" + l[1]);
+		}
+	}
+
+	@Test
+	void foliageInferRadiusScalesWithHeight() {
+		// 高树冠半径 >= 矮树（高度缩放）
+		List<int[]> anchors = List.of(new int[]{0, 5, 0});
+		int shortTree = TreeTrunkInfer.foliageInfer(TreeTrunkInfer.SpeciesInfo.OAK, 4, anchors, 1L).size();
+		int tallTree = TreeTrunkInfer.foliageInfer(TreeTrunkInfer.SpeciesInfo.OAK, 6, anchors, 1L).size();
+		assertTrue(tallTree > shortTree, "高树树冠应更大：" + shortTree + " vs " + tallTree);
+	}
+
+	@Test
+	void foliageInferSpruceHasZeroRadiusLayers() {
+		// 云杉状态机：某些层半径 0（无叶）→ 层高 > 叶子最大层差（有空洞层）
+		List<int[]> anchors = List.of(new int[]{0, 5, 0});
+		List<int[]> leaves = TreeTrunkInfer.foliageInfer(TreeTrunkInfer.SpeciesInfo.SPRUCE, 7, anchors, 3L);
+		int minY = Integer.MAX_VALUE, maxY = Integer.MIN_VALUE;
+		java.util.Set<Integer> ys = new java.util.HashSet<>();
+		for (int[] l : leaves) {
+			minY = Math.min(minY, l[1]);
+			maxY = Math.max(maxY, l[1]);
+			ys.add(l[1]);
+		}
+		// 树冠高度范围（foliageHeight 缩放后）内应存在无叶层（云杉 0 半径层）
+		assertTrue(maxY - minY + 1 > ys.size(), "云杉应有 0 半径层（叶层数 " + ys.size() + " < 层高 " + (maxY - minY + 1) + "）");
+	}
+
+	@Test
 	void measureLayerRadiiTakesMaxPerLayer() {
 		// 同层多个叶子，取最大半径
 		List<int[]> leaves = new ArrayList<>();

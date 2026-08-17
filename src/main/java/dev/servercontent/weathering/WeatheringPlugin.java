@@ -477,6 +477,35 @@ public final class WeatheringPlugin extends JavaPlugin {
 		return w.getBlockAt(x, y, z).getType().name().endsWith("_LEAVES");
 	}
 
+	private static Material leafMaterialFor(String id) {
+		return switch (id) {
+			case "oak" -> Material.OAK_LEAVES;
+			case "birch" -> Material.BIRCH_LEAVES;
+			case "spruce", "pine" -> Material.SPRUCE_LEAVES;
+			case "jungle" -> Material.JUNGLE_LEAVES;
+			case "acacia" -> Material.ACACIA_LEAVES;
+			case "dark_oak" -> Material.DARK_OAK_LEAVES;
+			case "cherry" -> Material.CHERRY_LEAVES;
+			default -> Material.OAK_LEAVES;
+		};
+	}
+
+	/** 从原木材质推断树种（oak_log→oak 等），无法识别返回 null。 */
+	private static TreeTrunkInfer.SpeciesInfo inferSpeciesFromLog(World w, int x, int y, int z) {
+		String name = w.getBlockAt(x, y, z).getType().name();
+		String id = switch (name) {
+			case "OAK_LOG" -> "oak";
+			case "BIRCH_LOG" -> "birch";
+			case "SPRUCE_LOG" -> "spruce";
+			case "JUNGLE_LOG" -> "jungle";
+			case "ACACIA_LOG" -> "acacia";
+			case "DARK_OAK_LOG" -> "dark_oak";
+			case "CHERRY_LOG" -> "cherry";
+			default -> null;
+		};
+		return id == null ? null : TreeTrunkInfer.SpeciesInfo.byId(id);
+	}
+
 	/** 解包 TreeTrunkInfer.pack 编码的坐标（floorMod/floorDiv 处理负坐标）。 */
 	private static int[] unpack(long key) {
 		long k = key;
@@ -905,6 +934,92 @@ public final class WeatheringPlugin extends JavaPlugin {
 					sender.sendMessage(sb.toString());
 				} catch (NumberFormatException e) {
 					sender.sendMessage("坐标需为整数");
+				}
+				return true;
+			}
+			case "treefoliage" -> {
+				// 用法: /weathering treefoliage <x> <y> <z> [species] [seed]：从树干识别树，按高度生成树冠，替换旧叶落块
+				if (args.length < 4) {
+					sender.sendMessage("用法: /weathering treefoliage <x> <y> <z> [species] [seed]（叶子推理，替换旧叶）");
+					return true;
+				}
+				try {
+					int x = Integer.parseInt(args[1]);
+					int y = Integer.parseInt(args[2]);
+					int z = Integer.parseInt(args[3]);
+					World w = getServer().getWorlds().get(0);
+					w.getChunkAt(x >> 4, z >> 4);
+					if (!isLog(w, x, y, z)) {
+						sender.sendMessage("(" + x + "," + y + "," + z + ") 不是原木，无法作为树干原点");
+						return true;
+					}
+					TreeTrunkInfer.SpeciesInfo sp = args.length > 4
+						? TreeTrunkInfer.SpeciesInfo.byId(args[4])
+						: inferSpeciesFromLog(w, x, y, z);
+					if (sp == null) {
+						sender.sendMessage("未知树种/无法从原木推断");
+						return true;
+					}
+					long seed = args.length > 5 ? Long.parseLong(args[5]) : 42L;
+					// 扫描原木连通块 → 包围盒
+					java.util.Set<Long> logsSet = scanWorldLogs(w, x, y, z);
+					List<int[]> logs = new java.util.ArrayList<>();
+					int minX = Integer.MAX_VALUE, maxX = Integer.MIN_VALUE, minY = Integer.MAX_VALUE, maxY = Integer.MIN_VALUE;
+					int minZ = Integer.MAX_VALUE, maxZ = Integer.MIN_VALUE;
+					for (Long k : logsSet) {
+						int[] p = unpack(k);
+						logs.add(p);
+						minX = Math.min(minX, p[0]); maxX = Math.max(maxX, p[0]);
+						minY = Math.min(minY, p[1]); maxY = Math.max(maxY, p[1]);
+						minZ = Math.min(minZ, p[2]); maxZ = Math.max(maxZ, p[2]);
+					}
+					int height = maxY - minY + 1;
+					// 叶子锚点 = 每个"上方无原木"的原木末端 +1
+					List<int[]> anchors = new java.util.ArrayList<>();
+					for (int[] p : logs) {
+						boolean hasAbove = false;
+						outer:
+						for (int dx = -1; dx <= 1; dx++) {
+							for (int dz = -1; dz <= 1; dz++) {
+								for (int dy = 1; dy <= 2; dy++) {
+									if (logsSet.contains(TreeTrunkInfer.pack(p[0] + dx, p[1] + dy, p[2] + dz))) {
+										hasAbove = true;
+										break outer;
+									}
+								}
+							}
+						}
+						if (!hasAbove) {
+							anchors.add(new int[]{p[0], p[1], p[2]}); // 末端原木本身，foliageInfer 从上方起
+						}
+					}
+					// 叶子推理：高度→树冠参数，生成树冠
+					List<int[]> leaves = TreeTrunkInfer.foliageInfer(sp, height, anchors, seed);
+					Material leafMat = leafMaterialFor(sp.id());
+					// 清掉包围盒（扩展 4 格）内的旧树叶，再落新叶
+					for (int bx = minX - 4; bx <= maxX + 4; bx++) {
+						for (int by = minY; by <= maxY + 4; by++) {
+							for (int bz = minZ - 4; bz <= maxZ + 4; bz++) {
+								if (isLeaves(w, bx, by, bz)) {
+									w.getBlockAt(bx, by, bz).setType(Material.AIR);
+								}
+							}
+						}
+					}
+					for (int[] l : leaves) {
+						org.bukkit.block.Block b = w.getBlockAt(l[0], l[1], l[2]);
+						if (b.getType().name().endsWith("_LOG")) {
+							continue; // 保证树干不被树叶覆盖
+						}
+						b.setType(leafMat);
+						if (b.getBlockData() instanceof org.bukkit.block.data.type.Leaves leavesData) {
+							leavesData.setPersistent(true);
+							b.setBlockData(leavesData, false);
+						}
+					}
+					sender.sendMessage(sp.id() + " 树 高" + height + " 锚点" + anchors.size() + " 生成叶" + leaves.size() + "（已替换旧叶）");
+				} catch (NumberFormatException e) {
+					sender.sendMessage("坐标/seed 需为整数");
 				}
 				return true;
 			}

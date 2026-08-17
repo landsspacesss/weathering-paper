@@ -23,19 +23,21 @@ public final class TreeTrunkInfer {
 	private TreeTrunkInfer() {
 	}
 
-	/** 原版树种数据（从 vanilla configured_feature / trunk_placer 源码提取）。分叉区间相对树干顶往下。 */
-	public record SpeciesInfo(String id, int minH, int maxH, boolean forks, int forkLo, int forkHi, double forkMean) {
-		public static final SpeciesInfo OAK = new SpeciesInfo("oak", 4, 6, false, 0, 0, 0);
-		public static final SpeciesInfo BIRCH = new SpeciesInfo("birch", 5, 7, false, 0, 0, 0);
-		public static final SpeciesInfo SPRUCE = new SpeciesInfo("spruce", 5, 8, false, 0, 0, 0);
-		public static final SpeciesInfo PINE = new SpeciesInfo("pine", 6, 10, false, 0, 0, 0);
-		public static final SpeciesInfo JUNGLE = new SpeciesInfo("jungle", 4, 12, false, 0, 0, 0);
+	/** 原版树种数据（从 vanilla configured_feature / trunk_placer 源码提取）。
+	 *  分叉区间相对树干顶往下；foliage 为树冠形状/厚度/基础半径（foliageHeight 随高度缩放）。 */
+	public record SpeciesInfo(String id, int minH, int maxH, boolean forks, int forkLo, int forkHi, double forkMean,
+			FoliageShape foliageShape, int foliageHeight, int baseRadius) {
+		public static final SpeciesInfo OAK = new SpeciesInfo("oak", 4, 6, false, 0, 0, 0, FoliageShape.BLOB, 3, 2);
+		public static final SpeciesInfo BIRCH = new SpeciesInfo("birch", 5, 7, false, 0, 0, 0, FoliageShape.BLOB, 3, 2);
+		public static final SpeciesInfo SPRUCE = new SpeciesInfo("spruce", 5, 8, false, 0, 0, 0, FoliageShape.SPRUCE, 7, 2);
+		public static final SpeciesInfo PINE = new SpeciesInfo("pine", 6, 10, false, 0, 0, 0, FoliageShape.PINE, 3, 1);
+		public static final SpeciesInfo JUNGLE = new SpeciesInfo("jungle", 4, 12, false, 0, 0, 0, FoliageShape.BLOB, 3, 2);
 		/** 金合欢：forking，分叉 3~6、均值 4。 */
-		public static final SpeciesInfo ACACIA = new SpeciesInfo("acacia", 5, 9, true, 3, 6, 4.0);
+		public static final SpeciesInfo ACACIA = new SpeciesInfo("acacia", 5, 9, true, 3, 6, 4.0, FoliageShape.ACACIA, 3, 2);
 		/** 深色橡木：分支从树顶往下 2~4。 */
-		public static final SpeciesInfo DARK_OAK = new SpeciesInfo("dark_oak", 6, 9, true, 2, 4, 3.0);
-		/** 樱花：分叉 4~5。 */
-		public static final SpeciesInfo CHERRY = new SpeciesInfo("cherry", 7, 8, true, 4, 5, 4.5);
+		public static final SpeciesInfo DARK_OAK = new SpeciesInfo("dark_oak", 6, 9, true, 2, 4, 3.0, FoliageShape.BLOB, 4, 2);
+		/** 樱花：分叉 4~5，平顶大冠。 */
+		public static final SpeciesInfo CHERRY = new SpeciesInfo("cherry", 7, 8, true, 4, 5, 4.5, FoliageShape.ACACIA, 5, 4);
 
 		/** 按 id 查找（命令用），找不到返回 null。 */
 		public static SpeciesInfo byId(String id) {
@@ -223,5 +225,96 @@ public final class TreeTrunkInfer {
 			radii.merge(l[1], r, Math::max);
 		}
 		return radii;
+	}
+
+	/** 层内水平扩散概率（随机稀疏，制造不规则缺口）。 */
+	private static final double H_PROB = 0.72;
+
+	/**
+	 * 叶子推理：从树干/分叉末端（锚点）生成树冠。<b>高度决定树冠参数</b>——
+	 * 半径/厚度随树高缩放；每层半径由各树种 shape 决定（blob 公式 / 云杉状态机 / 金合欢平顶）；
+	 * 层内扩散铺叶。树冠从锚点（树干顶）<b>上方</b>生长 → 树干不被覆盖。
+	 * 返回树叶位置（绝对坐标）。云杉 radius 0 的层跳过（无叶）。
+	 */
+	public static List<int[]> foliageInfer(SpeciesInfo info, int treeHeight, List<int[]> anchors, long seed) {
+		List<int[]> leaves = new ArrayList<>();
+		double scale = Math.min(1.0, (double) treeHeight / info.maxH());
+		int radius = Math.max(1, (int) Math.round(info.baseRadius() * scale));
+		int height = Math.max(1, (int) Math.round(info.foliageHeight() * scale));
+		Random rng = new Random(seed);
+		for (int[] anchor : anchors) {
+			int cx = anchor[0], cz = anchor[2], baseY = anchor[1];
+			// 云杉半径状态机（每层递增/重置 → 层叠锥；某些层 radius 0 = 无叶）
+			int current = rng.nextInt(2), maxR = 1, minR = 0;
+			for (int yo = 0; yo < height; yo++) {
+				int layerR;
+				if (info.foliageShape() == FoliageShape.SPRUCE) {
+					layerR = current;
+					if (current >= maxR) {
+						current = minR;
+						minR = 1;
+						maxR = Math.min(maxR + 1, radius);
+					} else {
+						current++;
+					}
+				} else {
+					layerR = layerRadius(info.foliageShape(), yo, radius);
+				}
+				if (layerR <= 0) {
+					continue; // 云杉 radius 0 层：无叶
+				}
+				int y = baseY + yo + 1; // 锚点(树干顶)上方，树干不被覆盖
+				spreadLayer(leaves, cx, y, cz, layerR, rng);
+			}
+		}
+		return leaves;
+	}
+
+	/** 各形状每层半径（yo 从锚点往上，0=底）。 */
+	static int layerRadius(FoliageShape shape, int yo, int radius) {
+		switch (shape) {
+			case BLOB:
+			case PINE:
+				return Math.max(1, radius - yo / 2); // 底大往上收（圆球/塔）
+			case ACACIA:
+				if (yo == 0) {
+					return radius;
+				}
+				if (yo == 1) {
+					return Math.max(1, radius - 1);
+				}
+				return radius; // 平顶：底大、中收、顶大
+			case SPRUCE:
+				return 0; // 由状态机在 foliageInfer 处理
+			default:
+				return radius;
+		}
+	}
+
+	/** 铺一层树冠：从中心扩散到半径 R（圆约束），H_PROB 稀疏制造不规则。 */
+	static void spreadLayer(List<int[]> leaves, int cx, int y, int cz, int R, Random rng) {
+		Deque<int[]> queue = new ArrayDeque<>();
+		Set<Long> added = new HashSet<>();
+		added.add(pack(cx, y, cz));
+		queue.add(new int[]{cx, y, cz});
+		leaves.add(new int[]{cx, y, cz});
+		while (!queue.isEmpty()) {
+			int[] cur = queue.poll();
+			for (int[] d : new int[][]{{1, 0}, {-1, 0}, {0, 1}, {0, -1}}) {
+				int nx = cur[0] + d[0], nz = cur[2] + d[1];
+				long key = pack(nx, y, nz);
+				if (added.contains(key)) {
+					continue;
+				}
+				if (Math.hypot(nx - cx, nz - cz) > R) {
+					continue; // 半径约束（圆）
+				}
+				if (rng.nextDouble() < H_PROB) {
+					added.add(key);
+					queue.add(new int[]{nx, y, nz});
+					leaves.add(new int[]{nx, y, nz});
+				}
+			}
+		}
 	}
 }
