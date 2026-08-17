@@ -477,6 +477,19 @@ public final class WeatheringPlugin extends JavaPlugin {
 		return w.getBlockAt(x, y, z).getType().name().endsWith("_LEAVES");
 	}
 
+	private static Material logMaterialFor(String id) {
+		return switch (id) {
+			case "oak" -> Material.OAK_LOG;
+			case "birch" -> Material.BIRCH_LOG;
+			case "spruce", "pine" -> Material.SPRUCE_LOG;
+			case "jungle" -> Material.JUNGLE_LOG;
+			case "acacia" -> Material.ACACIA_LOG;
+			case "dark_oak" -> Material.DARK_OAK_LOG;
+			case "cherry" -> Material.CHERRY_LOG;
+			default -> Material.OAK_LOG;
+		};
+	}
+
 	private static Material leafMaterialFor(String id) {
 		return switch (id) {
 			case "oak" -> Material.OAK_LEAVES;
@@ -1044,33 +1057,86 @@ public final class WeatheringPlugin extends JavaPlugin {
 				return true;
 			}
 			case "treegrow" -> {
-				if (args.length < 3) {
-					sender.sendMessage("用法: /weathering treegrow <x> <z> [species]（默认 oak，每 2 秒长一层）");
-					return true;
-				}
-				TreeSpec spec = args.length > 3 ? TreeSpec.byId(args[3]) : TreeSpec.OAK;
-				if (spec == null) {
-					sender.sendMessage("未知树种: " + args[3]);
+				// 用法: /weathering treegrow <x> <y> <z> [species] [seed]：推理式生长一步，重复执行逐步长成
+				if (args.length < 4) {
+					sender.sendMessage("用法: /weathering treegrow <x> <y> <z> [species] [seed]（推理式生长一步，重复执行逐步长成）");
 					return true;
 				}
 				try {
 					int x = Integer.parseInt(args[1]);
-					int z = Integer.parseInt(args[2]);
+					int y = Integer.parseInt(args[2]);
+					int z = Integer.parseInt(args[3]);
 					World w = getServer().getWorlds().get(0);
 					w.getChunkAt(x >> 4, z >> 4);
-					TreeDemo.clearArea(w, x, z, 64, 8); // 清平 + 建平台，避免埋树/飘树
-					TreeSim sim = new TreeSim(w, x, z, spec, 128L, 64);
-					sender.sendMessage(spec.id() + " 树开始从小生长于 " + x + "," + z + "（每 2 秒长一层）");
-					final org.bukkit.scheduler.BukkitTask[] task = new org.bukkit.scheduler.BukkitTask[1];
-					task[0] = getServer().getScheduler().runTaskTimer(this, () -> {
-						sim.growTo(sim.stage() + 1);
-						if (sim.stage() >= spec.maxHeight()) {
-							sender.sendMessage(spec.id() + " 树已长成");
-							task[0].cancel();
+					if (!isLog(w, x, y, z)) {
+						sender.sendMessage("(" + x + "," + y + "," + z + ") 不是原木，无法作为树干原点");
+						return true;
+					}
+					TreeTrunkInfer.SpeciesInfo sp = args.length > 4
+						? TreeTrunkInfer.SpeciesInfo.byId(args[4])
+						: inferSpeciesFromLog(w, x, y, z);
+					if (sp == null) {
+						sender.sendMessage("未知树种/无法从原木推断");
+						return true;
+					}
+					long seed = args.length > 5 ? Long.parseLong(args[5]) : 42L;
+					// 从世界推理当前树干 + 高度
+					java.util.Set<Long> logsSet = scanWorldLogs(w, x, y, z);
+					List<int[]> logs = new java.util.ArrayList<>();
+					int minY = Integer.MAX_VALUE, maxY = Integer.MIN_VALUE;
+					for (Long k : logsSet) {
+						int[] p = unpack(k);
+						logs.add(p);
+						minY = Math.min(minY, p[1]);
+						maxY = Math.max(maxY, p[1]);
+					}
+					int height = maxY - minY + 1;
+					if (height >= sp.minH()) {
+						sender.sendMessage(sp.id() + " 树已成熟（高度" + height + "，区间" + sp.minH() + "~" + sp.maxH() + "），不再生长");
+						return true;
+					}
+					List<int[]> trunk = TreeTrunkInfer.mainTrunk(logs, x, z);
+					// 生长一步（长高/分叉）
+					TreeTrunkInfer.StepResult sr = TreeTrunkInfer.growSim(sp, trunk, 1, seed).get(0);
+					Material logMat = logMaterialFor(sp.id());
+					for (int[] p : sr.added()) {
+						org.bukkit.block.Block b = w.getBlockAt(p[0], p[1], p[2]);
+						if (b.getType() == Material.AIR) {
+							b.setType(logMat);
 						}
-					}, 0L, 40L);
+					}
+					// 树冠：按新高度生成，替换旧叶（保证树干不被覆盖）
+					int newH = height + 1;
+					List<int[]> leaves = TreeTrunkInfer.foliageInfer(sp, newH, sr.anchors(), seed);
+					Material leafMat = leafMaterialFor(sp.id());
+					int minX = Integer.MAX_VALUE, maxX = Integer.MIN_VALUE, minZ = Integer.MAX_VALUE, maxZ = Integer.MIN_VALUE;
+					for (int[] p : logs) {
+						minX = Math.min(minX, p[0]); maxX = Math.max(maxX, p[0]);
+						minZ = Math.min(minZ, p[2]); maxZ = Math.max(maxZ, p[2]);
+					}
+					for (int bx = minX - 4; bx <= maxX + 4; bx++) {
+						for (int by = minY; by <= maxY + 4; by++) {
+							for (int bz = minZ - 4; bz <= maxZ + 4; bz++) {
+								if (isLeaves(w, bx, by, bz)) {
+									w.getBlockAt(bx, by, bz).setType(Material.AIR);
+								}
+							}
+						}
+					}
+					for (int[] l : leaves) {
+						org.bukkit.block.Block b = w.getBlockAt(l[0], l[1], l[2]);
+						if (b.getType().name().endsWith("_LOG")) {
+							continue; // 保证树干不被树叶覆盖
+						}
+						b.setType(leafMat);
+						if (b.getBlockData() instanceof org.bukkit.block.data.type.Leaves leavesData) {
+							leavesData.setPersistent(true);
+							b.setBlockData(leavesData, false);
+						}
+					}
+					sender.sendMessage(sp.id() + " 生长一步: 高" + newH + (sr.forked() ? " 分叉!" : "") + " 叶" + leaves.size());
 				} catch (NumberFormatException e) {
-					sender.sendMessage("坐标需为整数");
+					sender.sendMessage("坐标/seed 需为整数");
 				}
 				return true;
 			}
@@ -1128,8 +1194,18 @@ public final class WeatheringPlugin extends JavaPlugin {
 	@Override
 	public List<String> onTabComplete(org.bukkit.command.CommandSender sender, org.bukkit.command.Command command, String alias, String[] args) {
 		if (args.length == 1) {
-			return java.util.List.of("rate", "status", "reload", "spread", "buildtest", "catchuptest", "treedemo", "trees", "treekind", "treelayers").stream()
+			return java.util.List.of("rate", "status", "reload", "spread", "buildtest", "catchuptest", "treedemo", "trees", "treekind", "treelayers",
+					"treegrow", "treetrunk", "treeradius", "treefoliage", "trunkdemo", "treeprobe").stream()
 				.filter(s -> s.startsWith(args[0].toLowerCase())).toList();
+		}
+		// 树命令的 species 参数补全（treegrow/treetrunk/treefoliage 都是 <x> <y> <z> [species]...，species 在第5参数）
+		if (args.length == 5) {
+			String sub = args[0].toLowerCase();
+			if (sub.equals("treegrow") || sub.equals("treetrunk") || sub.equals("treefoliage")) {
+				String prefix = args[4].toLowerCase();
+				return java.util.List.of("oak", "birch", "spruce", "pine", "jungle", "acacia", "dark_oak", "cherry").stream()
+					.filter(s -> s.startsWith(prefix)).toList();
+			}
 		}
 		return java.util.List.of();
 	}
