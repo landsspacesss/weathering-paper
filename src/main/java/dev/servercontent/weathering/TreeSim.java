@@ -33,14 +33,26 @@ public final class TreeSim {
 		return stage;
 	}
 
-	/** 长到指定 stage，只放置比当前多的块（树干长高 + 树冠增层）。 */
+	/** 长到指定 stage：把树精确同步到 treeAtStage(newStage) 的形态（该加的加、该删的删）。
+	 *  CA 已按树冠厚度裁剪，这里只负责让世界方块与目标树一致，旧叶不残留。 */
 	public void growTo(int newStage) {
 		if (newStage <= stage) {
 			return;
 		}
 		TreeCA.Grid g = TreeCA.treeAtStage(spec, newStage, seed);
 		int c = g.sx / 2;
-		for (int[] b : TreeCA.collect(g, c, 1, c)) {
+		List<int[]> target = TreeCA.collect(g, c, 1, c);
+		// 移除已放置但目标树不再有的块（旧树干/旧叶）
+		List<int[]> removed = new ArrayList<>();
+		for (int[] p : placed) {
+			if (!targetHas(target, p[0], p[1], p[2])) {
+				world.getBlockAt(x + p[0], surfaceY + 1 + p[1], z + p[2]).setType(Material.AIR);
+				removed.add(p);
+			}
+		}
+		placed.removeAll(removed);
+		// 放置目标树中有、但尚未放置的块
+		for (int[] b : target) {
 			if (contains(b[0], b[1], b[2])) {
 				continue;
 			}
@@ -48,6 +60,15 @@ public final class TreeSim {
 			place(x + b[0], surfaceY + 1 + b[1], z + b[2], b[3] == 2 ? trunk : leaf);
 		}
 		stage = newStage;
+	}
+
+	private boolean targetHas(List<int[]> target, int dx, int dy, int dz) {
+		for (int[] b : target) {
+			if (b[0] == dx && b[1] == dy && b[2] == dz) {
+				return true;
+			}
+		}
+		return false;
 	}
 
 	private boolean contains(int dx, int dy, int dz) {

@@ -21,6 +21,9 @@ public final class TreeCA {
 
 	/** 层内水平扩散概率（随机稀疏，制造不规则缺口）。 */
 	private static final double H_PROB = 0.72;
+	/** 树冠厚度：从顶层往下保留的叶层数，更低的叶在 CA 结束后直接去掉（树干裸露、无残留）。
+	 *  足够大以容纳锥形（云杉）树冠，同时让矮冠树/小树树干下端裸露。 */
+	private static final int THICKNESS = 6;
 
 	private TreeCA() {
 	}
@@ -118,17 +121,12 @@ public final class TreeCA {
 		for (int y = 1; y <= h; y++) {
 			g.set(c, y, c, new Cell(TRUNK, y)); // 主干竖直柱
 		}
-		// 主干延伸进树冠中心（树冠内有原木，叶子中间不空）
-		for (int y = h + 1; y <= h + 2; y++) {
-			g.set(c, y, c, new Cell(TRUNK, 0));
-		}
-		// 主树冠：叶子只在树冠顶端往下 ≤4 格内（更低的叶子直接不要 → 树长高时下端干净，柱身裸露）。
-		// 半径按 grow² 缩放 → 叶子增长滞后于树干（先长原木后长叶冠）。顶端层最大、往下收。
+		// 主树冠：从树干顶上方往上铺层（顶端层最大、往下收），半径 grow² → 叶子增长滞后于树干。
+		// 铺完后按树冠厚度裁剪：只保留从顶层往下 THICKNESS 层，更低的叶去掉 → 树干裸露、无残留、不断节。
 		int mainLayers = Math.max(1, (int) Math.round(fullLayers * grow));
-		int crownBottom = h + 2;
+		int crownBottom = h + 1;
 		int treeTop = crownBottom + mainLayers - 1;
-		int leafBottom = Math.max(crownBottom, treeTop - 4);
-		for (int i = 0; i <= treeTop - leafBottom; i++) {
+		for (int i = 0; i < mainLayers; i++) {
 			int y = treeTop - i; // 从顶端往下
 			if (y >= g.sy) {
 				continue;
@@ -136,6 +134,16 @@ public final class TreeCA {
 			int targetR = layerRadius(spec.shape(), i, 5, baseR); // 顶端(i=0)层最大，往下收
 			int layerR = Math.max(1, (int) Math.round(targetR * grow * grow));
 			spreadLayer(g, c, y, c, layerR, new Random(seed * 31L + i));
+		}
+		int keepBottom = Math.max(crownBottom, treeTop - THICKNESS + 1);
+		for (int y = crownBottom; y < keepBottom; y++) {
+			for (int x = 0; x < span; x++) {
+				for (int z = 0; z < span; z++) {
+					if (g.at(x, y, z).type() == LEAF) {
+						g.set(x, y, z, new Cell(AIR, 0));
+					}
+				}
+			}
 		}
 		// 枝条（分叉树，grow 足够高才分叉）
 		if (br != null && grow >= 0.5) {
