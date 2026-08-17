@@ -21,11 +21,11 @@ public final class ClimateFieldMath {
 		return Math.clamp(baseBiomeTemp - depthBlocks * coolingPerBlock, -0.5, 2.0);
 	}
 
-	/** 湿度平衡：群系基湿 + 深度加湿 + 水面 − 温度抑制（更深更湿、越冷越持水）。 */
+	/** 湿度平衡：群系基湿 + 深度加湿 + 水面 + 降雨 − 温度抑制（更深更湿、越冷越持水、下雨更湿）。 */
 	public static double humEq(double baseHum, int depthBlocks, double depthWetPerBlock,
-	                           double waterBonus, double temperature) {
+	                           double waterBonus, double temperature, double rainBonus) {
 		double suppress = Math.max(0.0, temperature - 0.9) * 0.18;
-		return Math.clamp(baseHum + depthBlocks * depthWetPerBlock + waterBonus - suppress, 0.0, 1.0);
+		return Math.clamp(baseHum + depthBlocks * depthWetPerBlock + waterBonus + rainBonus - suppress, 0.0, 1.0);
 	}
 
 	/** 一步演化：向平衡拉 + 与 6 个 3D 邻居扩散。返回 clamp 到 [min,max] 的新值。 */

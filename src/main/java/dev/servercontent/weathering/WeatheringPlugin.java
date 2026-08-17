@@ -125,7 +125,8 @@ public final class WeatheringPlugin extends JavaPlugin {
 			getConfig().getDouble("enclosedSpace.climate.coolingPerBlock", EnclosedClimateConfig.DEFAULT.coolingPerBlock()),
 			getConfig().getDouble("enclosedSpace.climate.depthWetPerBlock", EnclosedClimateConfig.DEFAULT.depthWetPerBlock()),
 			getConfig().getDouble("enclosedSpace.climate.evolutionRate", EnclosedClimateConfig.DEFAULT.evolutionRate()),
-			getConfig().getDouble("enclosedSpace.climate.diffusionRate", EnclosedClimateConfig.DEFAULT.diffusionRate()));
+			getConfig().getDouble("enclosedSpace.climate.diffusionRate", EnclosedClimateConfig.DEFAULT.diffusionRate()),
+			getConfig().getDouble("enclosedSpace.climate.rainWetBonus", EnclosedClimateConfig.DEFAULT.rainWetBonus()));
 		boolean mossOn = getConfig().getBoolean("coverLayers.moss.enabled", true);
 		boolean aquaOn = getConfig().getBoolean("coverLayers.aquatic.enabled", true);
 		boolean vineOn = getConfig().getBoolean("coverLayers.vine.enabled", true);
@@ -473,6 +474,11 @@ public final class WeatheringPlugin extends JavaPlugin {
 		double waterBonus = ClimateSampler.waterHumidity(
 			MicroClimate.waterSurfaceArea(world, bx, surfaceY, bz, climateConfig.waterRadius()),
 			climateConfig.waterPerBlockHumidity(), climateConfig.waterHumidityMax());
+		// 降雨：下雨/雷暴给湿度场加雨量（湿度平衡上移，雷暴更湿）
+		double rainBonus = 0.0;
+		if (world.hasStorm()) {
+			rainBonus = world.isThundering() ? cfg.rainWetBonus() * 1.5 : cfg.rainWetBonus();
+		}
 		ClimateField left = neighborField(world, cx - 1, cz);
 		ClimateField right = neighborField(world, cx + 1, cz);
 		ClimateField front = neighborField(world, cx, cz + 1);
@@ -484,7 +490,7 @@ public final class WeatheringPlugin extends JavaPlugin {
 		for (int i = 0; i < ClimateField.CELLS; i++) {
 			int depth = Math.max(0, surfaceY - ClimateFieldMath.cellCenterY(i, minH));
 			double tempEq = ClimateFieldMath.tempEq(bc.baseTemperature(), depth, cfg.coolingPerBlock());
-			double humEq = ClimateFieldMath.humEq(baseHum, depth, cfg.depthWetPerBlock(), waterBonus, tempEq);
+			double humEq = ClimateFieldMath.humEq(baseHum, depth, cfg.depthWetPerBlock(), waterBonus, tempEq, rainBonus);
 			double tUp = i < 23 ? f.temp[i + 1] : f.temp[i];
 			double tDown = i > 0 ? f.temp[i - 1] : f.temp[i];
 			newTemp[i] = ClimateFieldMath.step(f.temp[i], tempEq, tUp, tDown,

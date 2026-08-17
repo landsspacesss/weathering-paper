@@ -24,7 +24,15 @@ class ClimateFieldMathTest {
 
 	@Test
 	void deeperSubcellWetter() {
-		assertTrue(ClimateFieldMath.humEq(0.58, 10, 0.002, 0.0, 0.6) < ClimateFieldMath.humEq(0.58, 80, 0.002, 0.0, 0.6));
+		assertTrue(ClimateFieldMath.humEq(0.58, 10, 0.002, 0.0, 0.6, 0.0) < ClimateFieldMath.humEq(0.58, 80, 0.002, 0.0, 0.6, 0.0));
+	}
+
+	@Test
+	void rainRaisesHumidity() {
+		// 下雨 rainBonus > 0 → 湿度平衡更高
+		assertTrue(ClimateFieldMath.humEq(0.4, 10, 0.002, 0.0, 0.6, 0.2) > ClimateFieldMath.humEq(0.4, 10, 0.002, 0.0, 0.6, 0.0));
+		// clamp 到 1.0
+		assertEquals(1.0, ClimateFieldMath.humEq(0.9, 10, 0.002, 0.0, 0.6, 0.2), 1e-9);
 	}
 
 	@Test
