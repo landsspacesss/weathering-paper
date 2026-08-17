@@ -58,7 +58,8 @@ public final class FloodReachability {
 		}
 		int x = pos.getBlockX() & 15;
 		int z = pos.getBlockZ() & 15;
-		for (int y = pos.getBlockY() + 1; y <= world.getMaxHeight(); y++) {
+		// 世界有效 y 最大是 getMaxHeight()-1（如 319），y<getMaxHeight() 防越界
+		for (int y = pos.getBlockY() + 1; y < world.getMaxHeight(); y++) {
 			if (!c.getBlock(x, y, z).getType().isAir()) {
 				return false;
 			}
@@ -67,11 +68,15 @@ public final class FloodReachability {
 	}
 
 	private static boolean isPassable(World world, Location pos) {
+		int y = pos.getBlockY();
+		if (y < world.getMinHeight() || y >= world.getMaxHeight()) {
+			return false; // 越界 = 墙，防 getBlock 崩
+		}
 		Chunk c = loadedChunk(world, pos.getBlockX(), pos.getBlockZ());
 		if (c == null) {
 			return false; // 未加载 = 墙，绝不 syncLoad
 		}
-		Material m = c.getBlock(pos.getBlockX() & 15, pos.getBlockY(), pos.getBlockZ() & 15).getType();
+		Material m = c.getBlock(pos.getBlockX() & 15, y, pos.getBlockZ() & 15).getType();
 		return m.isAir() || PlantCategories.plantCategory(m) != null;
 	}
 
