@@ -676,6 +676,28 @@ public final class WeatheringPlugin extends JavaPlugin {
 				}
 				return true;
 			}
+			case "treestage" -> {
+				if (args.length < 4) {
+					sender.sendMessage("用法: /weathering treestage <x> <z> <stage>（调试，报告中心柱方块）");
+					return true;
+				}
+				try {
+					int x = Integer.parseInt(args[1]);
+					int z = Integer.parseInt(args[2]);
+					int stage = Integer.parseInt(args[3]);
+					World w = getServer().getWorlds().get(0);
+					w.getChunkAt(x >> 4, z >> 4);
+					TreeDemo.placeTree(w, x, 64, z, TreeSpec.OAK, 42L, stage);
+					StringBuilder sb = new StringBuilder("中心柱 " + x + "," + z + ":");
+					for (int y = 64; y <= 74; y++) {
+						sb.append(" ").append(y).append("=").append(w.getBlockAt(x, y, z).getType().name());
+					}
+					sender.sendMessage(sb.toString());
+				} catch (NumberFormatException e) {
+					sender.sendMessage("坐标/阶段需为整数");
+				}
+				return true;
+			}
 			case "treegrow" -> {
 				if (args.length < 3) {
 					sender.sendMessage("用法: /weathering treegrow <x> <z> [species]（默认 oak，每 2 秒长一层）");

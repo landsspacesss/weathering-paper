@@ -45,7 +45,7 @@ class TreeCATest {
 
 	@Test
 	void trunkCleanColumnOfHeight() {
-		// stage 给足封顶，树干高度 = seed 决定的树高（主干竖直柱，无延伸）
+		// stage 给足封顶，树干高度 = seed 决定的树高 + 2 格树冠内原木延伸
 		List<int[]> blocks = collect(TreeSpec.OAK, TreeSpec.OAK.maxHeight(), 42L);
 		int h = TreeSpec.OAK.height(42L);
 		int count = 0;
@@ -56,8 +56,8 @@ class TreeCATest {
 				count++;
 			}
 		}
-		assertEquals(h, count, "树干高度");
-		assertEquals(h - 1, trunkTopY(blocks), "树干顶 dy");
+		assertEquals(h + 2, count, "树干 + 树冠内原木延伸");
+		assertEquals(h + 1, trunkTopY(blocks), "树干顶(含树冠内原木) dy");
 	}
 
 	@Test
@@ -65,6 +65,15 @@ class TreeCATest {
 		// 幼苗（stage 1，树高 1）应在顶上有一小团叶
 		List<int[]> blocks = collect(TreeSpec.OAK, 1, 42L);
 		assertTrue(leaves(blocks) > 0, "幼苗顶上应有树叶");
+	}
+
+	@Test
+	void canopyHasLogInside() {
+		// 树冠中心应有原木（主干延伸进树冠），叶子中间不空
+		List<int[]> blocks = collect(TreeSpec.OAK, TreeSpec.OAK.maxHeight(), 42L);
+		int top = trunkTopY(blocks);
+		boolean logInCanopy = blocks.stream().anyMatch(b -> b[3] == 2 && b[1] == top - 1);
+		assertTrue(logInCanopy, "树冠内应有原木（树干延伸进树冠），树干顶 dy=" + top);
 	}
 
 	@Test

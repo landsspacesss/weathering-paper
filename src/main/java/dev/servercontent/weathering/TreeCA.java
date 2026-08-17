@@ -121,19 +121,23 @@ public final class TreeCA {
 		for (int y = 1; y <= h; y++) {
 			g.set(c, y, c, new Cell(TRUNK, y)); // 主干竖直柱
 		}
-		// 主树冠：从树干顶上方往上铺层（顶端层最大、往下收），半径 grow² → 叶子增长滞后于树干。
+		// 主干延伸进树冠（树冠内有原木贯穿，叶子中间不空、不空心）
+		for (int y = h + 1; y <= h + 2; y++) {
+			g.set(c, y, c, new Cell(TRUNK, 0));
+		}
+		// 主树冠：从树干顶上方往上铺层（yo=0 底最大、往上收 → 圆顶，不平），半径 grow² → 叶子增长滞后于树干。
 		// 铺完后按树冠厚度裁剪：只保留从顶层往下 THICKNESS 层，更低的叶去掉 → 树干裸露、无残留、不断节。
 		int mainLayers = Math.max(1, (int) Math.round(fullLayers * grow));
 		int crownBottom = h + 1;
 		int treeTop = crownBottom + mainLayers - 1;
-		for (int i = 0; i < mainLayers; i++) {
-			int y = treeTop - i; // 从顶端往下
+		for (int yo = 0; yo < mainLayers; yo++) {
+			int y = crownBottom + yo; // 从底部(树干顶上方)往上
 			if (y >= g.sy) {
 				continue;
 			}
-			int targetR = layerRadius(spec.shape(), i, 5, baseR); // 顶端(i=0)层最大，往下收
+			int targetR = layerRadius(spec.shape(), yo, mainLayers, baseR); // yo=0 底最大，往上收 → 圆顶
 			int layerR = Math.max(1, (int) Math.round(targetR * grow * grow));
-			spreadLayer(g, c, y, c, layerR, new Random(seed * 31L + i));
+			spreadLayer(g, c, y, c, layerR, new Random(seed * 31L + yo));
 		}
 		int keepBottom = Math.max(crownBottom, treeTop - THICKNESS + 1);
 		for (int y = crownBottom; y < keepBottom; y++) {
