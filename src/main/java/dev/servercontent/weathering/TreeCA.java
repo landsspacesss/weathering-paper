@@ -119,11 +119,7 @@ public final class TreeCA {
 			}
 		}
 		for (int y = 1; y <= h; y++) {
-			g.set(c, y, c, new Cell(TRUNK, y)); // 主干竖直柱
-		}
-		// 主干延伸进树冠（树冠内有原木贯穿，叶子中间不空、不空心）
-		for (int y = h + 1; y <= h + 2; y++) {
-			g.set(c, y, c, new Cell(TRUNK, 0));
+			g.set(c, y, c, new Cell(TRUNK, y)); // 主干竖直柱（纯原木，中间无叶）
 		}
 		// 主树冠：从树干顶上方往上铺层（yo=0 底最大、往上收 → 圆顶，不平），半径 grow² → 叶子增长滞后于树干。
 		// 铺完后按树冠厚度裁剪：只保留从顶层往下 THICKNESS 层，更低的叶去掉 → 树干裸露、无残留、不断节。
