@@ -117,13 +117,15 @@ biomes:
       flower: 0.5
 
   forest:
-    targetPattern: [ "grass", "fern", "flower" ]
+    targetPattern: [ "grass", "fern", "flower", "tall_flower", "moss" ]
     targetDensity: 0.6
-    nativePlants: [ "flower", "grass", "fern" ]
+    nativePlants: [ "flower", "tall_flower", "grass", "fern" ]
     scale:
       grass: 1.0
       fern: 1.0
       flower: 0.8
+      tall_flower: 0.1
+      moss: 0.1
 
   birch_forest:
     targetPattern: [ "grass", "fern", "flower" ]
@@ -144,13 +146,15 @@ biomes:
       flower: 0.8
 
   flower_forest:
-    targetPattern: [ "grass", "fern", "flower" ]
+    targetPattern: [ "grass", "fern", "tall_fern", "flower", "tall_flower" ]
     targetDensity: 0.6
-    nativePlants: [ "flower", "grass", "fern" ]
+    nativePlants: [ "flower", "tall_flower", "grass", "fern", "tall_fern" ]
     scale:
       grass: 1.0
-      fern: 1.0
-      flower: 0.8
+      fern: 0.2
+      tall_fern: 0.2
+      flower: 1.2
+      tall_flower: 0.8
 
   old_growth_birch_forest:
     targetPattern: [ "grass", "fern", "flower" ]
@@ -459,15 +463,16 @@ biomes:
       flower: 0.7
 
   jungle:
-    targetPattern: [ "grass", "flower" ]
+    targetPattern: [ "grass", "flower", "tall_flower", "vine" ]
     targetDensity: 0.8
-    nativePlants: [ "vine", "moss", "flower", "grass" ]
+    nativePlants: [ "vine", "moss", "flower", "tall_flower", "grass" ]
     scale:
       grass: 1.0
-      vine: 1.0
+      vine: 1.5
       moss: 1.0
       aquatic: 1.0
       flower: 0.5
+      tall_flower: 0.1
 
   bamboo_jungle:
     targetPattern: [ "grass", "flower" ]
@@ -718,28 +723,40 @@ biomes:
       grass: 1.0
 
   savanna:
-    targetPattern: [ "grass" ]
+    targetPattern: [ "grass", "flower", "tall_flower", "fern", "tall_fern" ]
     targetDensity: 0.1
-    nativePlants: [ "grass", "flower" ]
+    nativePlants: [ "grass", "flower", "tall_flower", "fern", "tall_fern" ]
     scale:
       grass: 1.0
-      flower: 0.3
+      flower: 0.05
+      tall_flower: 0.03
+      fern: 0.05
+      tall_fern: 0.03
+      moss: 0.0
 
   savanna_plateau:
-    targetPattern: [ "grass" ]
+    targetPattern: [ "grass", "flower", "tall_flower", "fern", "tall_fern" ]
     targetDensity: 0.1
-    nativePlants: [ "grass", "flower" ]
+    nativePlants: [ "grass", "flower", "tall_flower", "fern", "tall_fern" ]
     scale:
       grass: 1.0
-      flower: 0.3
+      flower: 0.05
+      tall_flower: 0.03
+      fern: 0.05
+      tall_fern: 0.03
+      moss: 0.0
 
   windswept_savanna:
-    targetPattern: [ "grass" ]
+    targetPattern: [ "grass", "flower", "tall_flower", "fern", "tall_fern" ]
     targetDensity: 0.1
-    nativePlants: [ "grass", "flower" ]
+    nativePlants: [ "grass", "flower", "tall_flower", "fern", "tall_fern" ]
     scale:
       grass: 1.0
-      flower: 0.3
+      flower: 0.05
+      tall_flower: 0.03
+      fern: 0.05
+      tall_fern: 0.03
+      moss: 0.0
 
   brushland:
     targetPattern: [ "grass" ]

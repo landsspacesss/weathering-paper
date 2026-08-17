@@ -8,14 +8,23 @@ public final class PlantCategories {
 	}
 
 	public static String plantCategory(Material m) {
-		if (PlantNms.isFlower(m)) {
-			return "flower";
+		if (PlantNms.isTallFlower(m)) {
+			return "tall_flower"; // 高花（TallFlowerBlock：向日葵/牡丹/玫瑰丛/丁香）
 		}
-		if (m == Material.SHORT_GRASS || m == Material.TALL_GRASS) {
+		if (PlantNms.isFlower(m)) {
+			return "flower"; // 矮花（FlowerBlock）
+		}
+		if (m == Material.SHORT_GRASS) {
 			return "grass";
 		}
-		if (m == Material.FERN || m == Material.LARGE_FERN) {
+		if (m == Material.TALL_GRASS) {
+			return "tall_grass"; // 高草
+		}
+		if (m == Material.FERN) {
 			return "fern";
+		}
+		if (m == Material.LARGE_FERN) {
+			return "tall_fern"; // 高蕨
 		}
 		if (m == Material.VINE) {
 			return "vine";

@@ -110,7 +110,8 @@ public final class PlantSpread {
 	}
 
 	private static boolean isSelector(String s) {
-		return "flower".equals(s) || "grass".equals(s) || "fern".equals(s) || "vine".equals(s) || "cactus".equals(s);
+		return "flower".equals(s) || "tall_flower".equals(s) || "grass".equals(s) || "tall_grass".equals(s)
+			|| "fern".equals(s) || "tall_fern".equals(s) || "vine".equals(s) || "cactus".equals(s);
 	}
 
 	/** 检测本区块 + 8 邻区块地表带是否有指定方块（种源扩散依据，全扩散共用）。 */

@@ -48,10 +48,12 @@ class PlantLogicTest {
 
 	@Test
 	void plantCategoryClassifiesMaterials() {
-		assertEquals("flower", PlantCategories.plantCategory(Material.POPPY));
-		assertEquals("flower", PlantCategories.plantCategory(Material.SUNFLOWER));
+		assertEquals("flower", PlantCategories.plantCategory(Material.POPPY)); // 矮花
+		assertEquals("tall_flower", PlantCategories.plantCategory(Material.SUNFLOWER)); // 高花
 		assertEquals("grass", PlantCategories.plantCategory(Material.SHORT_GRASS));
+		assertEquals("tall_grass", PlantCategories.plantCategory(Material.TALL_GRASS));
 		assertEquals("fern", PlantCategories.plantCategory(Material.FERN));
+		assertEquals("tall_fern", PlantCategories.plantCategory(Material.LARGE_FERN));
 		assertEquals("vine", PlantCategories.plantCategory(Material.VINE));
 		assertEquals("cactus", PlantCategories.plantCategory(Material.CACTUS));
 		assertEquals("cave", PlantCategories.plantCategory(Material.MOSS_BLOCK));
