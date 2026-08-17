@@ -62,7 +62,8 @@ public final class PlantSpread {
 		int cz = chunk.getZ() * 16;
 		boolean overBudget = existing >= densityTarget;
 		// 玩家活动值越高，植物扩散越少（活动区安全）
-		int attempts = Math.max(1, (int) Math.round(8 * (1.0 - Math.min(1.0, Math.max(0.0, protectionHeat)))));
+		// 玩家活动值越高，植物扩散越少（活动区安全）；满保护热量时不生长（玩家空地不长满草）
+		int attempts = (int) Math.round(8 * (1.0 - Math.min(1.0, Math.max(0.0, protectionHeat))));
 		for (int attempt = 0; attempt < attempts && used < maxBlocks; attempt++) {
 			int x = cx + rng.nextInt(16);
 			int z = cz + rng.nextInt(16);
