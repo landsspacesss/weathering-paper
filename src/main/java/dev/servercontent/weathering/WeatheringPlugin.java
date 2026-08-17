@@ -750,7 +750,7 @@ public final class WeatheringPlugin extends JavaPlugin {
 			}
 			case "treetrunk" -> {
 				if (args.length < 4) {
-					sender.sendMessage("用法: /weathering treetrunk <x> <y> <z> [species] [steps]（树干推理调试，不更新方块）");
+					sender.sendMessage("用法: /weathering treetrunk <x> <y> <z> [species] [steps] [seed]（树干推理调试，不更新方块）");
 					return true;
 				}
 				try {
@@ -765,6 +765,7 @@ public final class WeatheringPlugin extends JavaPlugin {
 						return true;
 					}
 					int steps = args.length > 5 ? Integer.parseInt(args[5]) : 10;
+					long seed = args.length > 6 ? Long.parseLong(args[6]) : 42L;
 					World w = getServer().getWorlds().get(0);
 					w.getChunkAt(x >> 4, z >> 4);
 					if (!isLog(w, x, y, z)) {
@@ -777,7 +778,7 @@ public final class WeatheringPlugin extends JavaPlugin {
 					List<int[]> trunk = TreeTrunkInfer.mainTrunk(allLogs, x, z);
 					sender.sendMessage(sp.id() + " 树干: 扫描到 " + allLogs.size() + " 原木, 主干 " + trunk.size()
 						+ " 格, 高度 " + (yMax(trunk) - yMin(trunk) + 1) + "（正常区间 " + sp.minH() + "~" + sp.maxH() + "）");
-					List<TreeTrunkInfer.StepResult> res = TreeTrunkInfer.growSim(sp, trunk, steps, 42L);
+					List<TreeTrunkInfer.StepResult> res = TreeTrunkInfer.growSim(sp, trunk, steps, seed);
 					for (int i = 0; i < res.size(); i++) {
 						TreeTrunkInfer.StepResult sr = res.get(i);
 						sender.sendMessage("步" + i + ": 高=" + sr.height() + " 新增=" + sr.added().size()
