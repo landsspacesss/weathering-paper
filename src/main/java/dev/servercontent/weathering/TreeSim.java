@@ -34,7 +34,8 @@ public final class TreeSim {
 	}
 
 	/** 长到指定 stage：把树精确同步到 treeAtStage(newStage) 的形态（该加的加、该删的删）。
-	 *  CA 已按树冠厚度裁剪，这里只负责让世界方块与目标树一致，旧叶不残留。 */
+	 *  CA 已按树冠厚度裁剪，这里只负责让世界方块与目标树一致，旧叶不残留。
+	 *  关键：移除/放置都按「坐标 + 类型」判断 —— 若旧叶占新树干位(同坐标不同 type)须替换，否则树干被旧叶挡住变叶。 */
 	public void growTo(int newStage) {
 		if (newStage <= stage) {
 			return;
@@ -42,18 +43,20 @@ public final class TreeSim {
 		TreeCA.Grid g = TreeCA.treeAtStage(spec, newStage, seed);
 		int c = g.sx / 2;
 		List<int[]> target = TreeCA.collect(g, c, 1, c);
-		// 移除已放置但目标树不再有的块（旧树干/旧叶）
+		// 移除：placed 里坐标不在目标树、或同坐标但 type 不同（旧叶占新树干位）的 → 清除
 		List<int[]> removed = new ArrayList<>();
 		for (int[] p : placed) {
-			if (!targetHas(target, p[0], p[1], p[2])) {
+			int[] tb = findInList(target, p[0], p[1], p[2]);
+			if (tb == null || tb[3] != p[3]) {
 				world.getBlockAt(x + p[0], surfaceY + 1 + p[1], z + p[2]).setType(Material.AIR);
 				removed.add(p);
 			}
 		}
 		placed.removeAll(removed);
-		// 放置目标树中有、但尚未放置的块
+		// 放置：目标块里 placed 没有「同坐标同 type」的 → 放置（含替换旧块）
 		for (int[] b : target) {
-			if (contains(b[0], b[1], b[2])) {
+			int[] pb = findInList(placed, b[0], b[1], b[2]);
+			if (pb != null && pb[3] == b[3]) {
 				continue;
 			}
 			placed.add(b);
@@ -62,22 +65,14 @@ public final class TreeSim {
 		stage = newStage;
 	}
 
-	private boolean targetHas(List<int[]> target, int dx, int dy, int dz) {
-		for (int[] b : target) {
+	/** 在列表中找同坐标的块（返回第一个匹配），无则 null。 */
+	private int[] findInList(List<int[]> list, int dx, int dy, int dz) {
+		for (int[] b : list) {
 			if (b[0] == dx && b[1] == dy && b[2] == dz) {
-				return true;
+				return b;
 			}
 		}
-		return false;
-	}
-
-	private boolean contains(int dx, int dy, int dz) {
-		for (int[] p : placed) {
-			if (p[0] == dx && p[1] == dy && p[2] == dz) {
-				return true;
-			}
-		}
-		return false;
+		return null;
 	}
 
 	private void place(int wx, int wy, int wz, Material mat) {
