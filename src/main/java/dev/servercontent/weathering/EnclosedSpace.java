@@ -39,8 +39,9 @@ public final class EnclosedSpace {
 		int[] budget = {0, maxBlocks};
 		int cx = chunk.getX() * 16;
 		int cz = chunk.getZ() * 16;
-		int attempts = Math.max(1, (int) Math.round(Math.min(Math.max(maxPerChunk, 1), 16)
-			* (1.0 - Math.min(1.0, Math.max(0.0, protectionHeat)))));
+		// 玩家活动值越高密闭生长越少；满保护热量时不长（玩家房子/密闭区保持干净）
+		int attempts = (int) Math.round(Math.min(Math.max(maxPerChunk, 1), 16)
+			* (1.0 - Math.min(1.0, Math.max(0.0, protectionHeat))));
 		for (int i = 0; i < attempts && budget[0] < budget[1]; i++) {
 			int x = cx + rng.nextInt(16);
 			int z = cz + rng.nextInt(16);
