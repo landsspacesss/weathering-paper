@@ -73,7 +73,8 @@ public final class CoverLayers {
 			return 0;
 		}
 		int changes = 0;
-		int attempts = Math.max(1, (int) (6 * mossScale * (1.0 - Math.min(1.0, Math.max(0.0, protectionHeat)))));
+		// 玩家活动值越高苔藓越少；满保护热量时不长（玩家区干净）
+		int attempts = (int) (6 * mossScale * (1.0 - Math.min(1.0, Math.max(0.0, protectionHeat))));
 		int cx = chunk.getX() * 16;
 		int cz = chunk.getZ() * 16;
 		for (int attempt = 0; attempt < attempts && budget[0] < budget[1]; attempt++) {
@@ -160,7 +161,8 @@ public final class CoverLayers {
 			return 0;
 		}
 		int changes = 0;
-		int attempts = Math.max(1, (int) (6 * vineScale * (1.0 - Math.min(1.0, Math.max(0.0, protectionHeat)))));
+		// 玩家活动值越高藤蔓越少；满保护热量时不长（玩家房子/区域干净）
+		int attempts = (int) (6 * vineScale * (1.0 - Math.min(1.0, Math.max(0.0, protectionHeat))));
 		int cx = chunk.getX() * 16;
 		int cz = chunk.getZ() * 16;
 		for (int attempt = 0; attempt < attempts && budget[0] < budget[1]; attempt++) {
