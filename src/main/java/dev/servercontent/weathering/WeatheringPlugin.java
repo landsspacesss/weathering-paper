@@ -626,6 +626,7 @@ public final class WeatheringPlugin extends JavaPlugin {
 					+ " sun=" + String.format("%.2f", cell.sunEnergy)
 					+ " hum=" + String.format("%.2f", cell.humidityEnergy)
 					+ " stress=" + String.format("%.2f", cell.moistureStress)
+					+ " protect=" + String.format("%.2f", cell.protectionHeat)
 					+ " temp=" + String.format("%.2f", clim.temperature())
 					+ " climHum=" + String.format("%.2f", clim.biomeHumidity())
 					+ " fieldT[d/m/s]=" + String.format("%.2f", cf.temp[1]) + "/" + String.format("%.2f", cf.temp[5]) + "/" + String.format("%.2f", cf.temp[surf])
