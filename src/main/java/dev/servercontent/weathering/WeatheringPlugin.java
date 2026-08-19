@@ -54,7 +54,7 @@ public final class WeatheringPlugin extends JavaPlugin {
 	private static final double ENERGY_PER_TICK = 0.001;
 	private static final double DROUGHT_RISE = 0.05;
 	private static final double DROUGHT_DECAY = 0.02;
-	private static final double HEAT_HALF_LIFE = 1200.0;
+	private static final double HEAT_HALF_LIFE = 28800.0; // 保护热量半衰 8h：玩家睡觉/离开几小时保护仍在
 	private double globalRate = 1.0; // /weathering rate N，缩放生态速率
 	private List<String> configErrors = new java.util.ArrayList<>();
 	private byte[] lastGoodConfig = null; // 上次校验通过的配置快照，reload 失败时回滚到它
@@ -398,8 +398,8 @@ public final class WeatheringPlugin extends JavaPlugin {
 			cell.since = now;
 		}
 		double seconds = dt / 20.0;
-		// 热度衰减 + 玩家活动区保护
-		cell.protectionHeat = LogisticGrowth.halfLifeDecay(cell.protectionHeat, seconds, HEAT_HALF_LIFE);
+		// 热度衰减 + 玩家活动区保护；下限 0.95（attempts 0，完全不长）：玩家区保护持久
+		cell.protectionHeat = Math.max(0.95, LogisticGrowth.halfLifeDecay(cell.protectionHeat, seconds, HEAT_HALF_LIFE));
 		if (playersNear(world, chunk)) {
 			cell.protectionHeat = Math.min(1.0, cell.protectionHeat + 0.05 * seconds);
 		}
