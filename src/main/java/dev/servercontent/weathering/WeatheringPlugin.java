@@ -19,8 +19,8 @@ public final class WeatheringPlugin extends JavaPlugin {
 	private static final NamespacedKey TRANSITION = new NamespacedKey("weathering", "transition");
 	private static final NamespacedKey MOSS_COVER = new NamespacedKey("weathering", "moss_cover");
 	private static final NamespacedKey AQUATIC_COVER = new NamespacedKey("weathering", "aquatic_cover");
-	private static final int PASS_INTERVAL = 200; // 每 10s 一轮（TPS 优化）
-	private static final int ROTATION = 3;        // 每轮只处理 1/3 区块，分摊负载
+	private static final int PASS_INTERVAL = 300; // 每 15s 一轮（TPS 优化，植物演化稍慢）
+	private static final int ROTATION = 5;        // 每轮只处理 1/5 区块，分摊负载
 	private static final int MAX_BLOCKS = 16;
 	private static final double TRANSITION_STEP = 0.02;
 
@@ -313,10 +313,25 @@ public final class WeatheringPlugin extends JavaPlugin {
 	private void tickAll() {
 		drainCatchUp();
 		for (World world : getServer().getWorlds()) {
+			java.util.List<org.bukkit.entity.Player> players = world.getPlayers();
+			if (players.isEmpty()) {
+				continue; // 无玩家世界（如 backrooms）：整世界跳过，不白扫加载区块
+			}
 			long now = world.getFullTime(); // 持久游戏时间：只在运行期前进，重启不误触发补算
 			long rotation = now / PASS_INTERVAL; // 每轮轮转偏移
 			Random rng = new Random();
+			final double range2 = 96.0 * 96.0;
 			for (Chunk chunk : world.getLoadedChunks()) {
+				// 只处理玩家附近 96 格(xz)内的区块；远离玩家的靠离线补算演化（省白扫）
+				int ccx = chunk.getX() * 16 + 8;
+				int ccz = chunk.getZ() * 16 + 8;
+				if (players.stream().noneMatch(p -> {
+					double dx = p.getLocation().getX() - ccx;
+					double dz = p.getLocation().getZ() - ccz;
+					return dx * dx + dz * dz < range2;
+				})) {
+					continue;
+				}
 				// 每轮只处理 1/ROTATION 区块，避免一次 pass 处理全部加载区块拖低 TPS
 				if (((chunk.getX() + chunk.getZ() + rotation) & Integer.MAX_VALUE) % ROTATION != 0) {
 					continue;
