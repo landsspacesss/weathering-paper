@@ -1,6 +1,12 @@
 # weathering-paper
 
-weathering 生态引擎（Fabric `claude_code/weathering`）→ **Purpur 插件**移植。植物生态基本完整。
+weathering 生态引擎（Fabric 版：[landsspacesss/weathering](https://github.com/landsspacesss/weathering)）→ **Purpur 插件**移植。植物生态基本完整，纯服务端，只用原版方块，Geyser/基岩客户端兼容。
+
+## 安装
+
+- 服务端：Purpur/Paper 26.2（Java 25+）
+- 把 `weathering-paper.jar` 放进 `plugins/` 后重启服务器
+- 首次启动生成 `plugins/WeatheringPaper/config.yml`；改配置后可用 `/weathering reload` 热重载
 
 ## 已移植（Purpur 26.2 实机验证）
 
@@ -30,7 +36,7 @@ $env:JAVA_HOME = "C:/Program Files/Java/jdk-26.0.1"
 cd D:\weathering-paper
 .\gradlew.bat build / copyToServer    # 部署到 D:\purpur-dev\run\plugins
 ```
-共用 dev 服务器（game 25605 / RCON 25606 密码 `eco_test_2026`）。改代码→`buildAndDeploy`→重启。
+开发时共用本地 dev 服务器。改代码→`buildAndDeploy`→重启（不要 `/reload`，Paper 会 watchdog 掉线）。
 
 ## 移植要点 / 坑
 
@@ -44,3 +50,8 @@ cd D:\weathering-paper
 ## 未移植
 
 动物层（grazing/pollination 调密度——低优先）；温度/具体气候采样（湿度简化 0.4）。
+
+## AI 辅助开发
+
+本项目在 [Claude Code](https://claude.com/claude-code)（Anthropic Claude）协助下完成设计、
+实现与测试，所有改动均经人工审阅并在真实服务器环境中实机验证。
